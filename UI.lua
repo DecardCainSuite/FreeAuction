@@ -705,8 +705,17 @@ kit.o.tabShown = function(key)
     return (ns.AHIsOpen and ns.AHIsOpen()) and true or false
 end
 
+-- LibFreeUI's Kit:Refresh runs the renderers only while its own window is shown. The pages also live in
+-- the auction house tab, where that window is hidden, so the renderers ran never and the pages stayed
+-- empty. This instance override also runs them when the auction house tab is open (the library is shared
+-- with other addons, so it is not changed).
+function kit:Refresh()
+    local shown = (self.frame and self.frame:IsShown()) or (ns.AHIsOpen and ns.AHIsOpen())
+    if shown then for _, fn in ipairs(self.refreshers) do fn() end end
+end
+
 -- Any change refreshes the pages: they live in the standalone window or in the auction house tab.
-ns.OnChanged = function() if kit.frame then kit:Refresh() end end
+ns.OnChanged = function() kit:Refresh() end
 ns.OnProfileChanged = function() kit:Refresh() end
 
 local inHub = kit:RegisterHub("FreeAuction", DoBuild, function(show)
