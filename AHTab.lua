@@ -22,6 +22,7 @@ local tab           -- our tab button
 local panel         -- frame covering the content area of the auction house window
 local content       -- where the pages live while the tab is selected
 local subButtons = {}
+local libTabID      -- set when the tab is registered through LibAHTab
 local current = "buy"
 local saved = {}    -- page key -> { parent, points = { {point, relTo, relPoint, x, y}, ... } }
 
@@ -120,6 +121,24 @@ local function Build()
     content:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -BAR_H)
     content:SetSize(PAGE_W, PAGE_H)
 
+    -- The pages are shown when the panel is shown, and put back when it is hidden.
+    panel:HookScript("OnShow", function()
+        TakePages()
+        Fit()
+        ShowPage(current)
+    end)
+
+    -- LibAHTab (MIT, plusmouse) is the shared way to add a tab: it hides the panels of every other tab
+    -- (the game's and other addons') when this one is selected, and the reverse. Auctionator and
+    -- WaylaidCost use it too. Without it, the tab is built by hand and only the game's tabs are handled.
+    local lib = LibStub and LibStub:GetLibrary("LibAHTab-1-0", true)
+    if lib then
+        lib:CreateTab("FreeAuction", panel, "Free Auction", "Free Auction")
+        tab = lib:GetButton("FreeAuction")
+        libTabID = "FreeAuction"
+        return
+    end
+
     -- Our tab, after the last game tab (the game's own tabs are at the bottom of the window).
     local last = ah.Tabs and ah.Tabs[#ah.Tabs]
     tab = CreateFrame("Button", "FreeAuctionAHTab", ah, "AuctionHouseFrameDisplayModeTabTemplate")
@@ -147,6 +166,13 @@ function ns.AHSelect(key)
     Build()
     if not panel then return false end
     if ns.kit and ns.kit.frame and ns.kit.frame:IsShown() then ns.kit.frame:Hide() end
+    if libTabID then
+        -- LibAHTab hides the other tabs' panels, selects ours and shows the panel (its OnShow moves the pages)
+        local lib = LibStub:GetLibrary("LibAHTab-1-0", true)
+        lib:SetSelected(libTabID)
+        ShowPage(key or current)
+        return true
+    end
     ah:SetDisplayMode({})            -- clears the game's display; the hook above hides the panel
     ah.displayMode = nil
     for _, n in ipairs(ah.Tabs or {}) do PanelTemplates_DeselectTab(n) end

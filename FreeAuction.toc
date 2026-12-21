@@ -15,6 +15,7 @@ Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Libs\LibFreeMedia-1.0\LibFreeMedia-1.0.lua
 Libs\LibFreeProfiles-1.0\LibFreeProfiles-1.0.lua
 Libs\LibFreeUI-1.0\LibFreeUI-1.0.lua
+Libs\LibAHTab-1-0\LibAHTab.lua
 
 Logic.lua
 Core.lua
