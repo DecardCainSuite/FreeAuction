@@ -72,8 +72,10 @@ local function Table(parent, cols, left, top, actW, rowH, maxRows)
     function T:Set(rows, emptyMsg)
         rows = rows or {}
         self.empty:SetText(#rows == 0 and (emptyMsg or "") or "")
-        local shown = math.min(#rows, maxRows)
-        for i = 1, maxRows do
+        -- maxRows nil: as many rows as the page's height holds below the header (the list fills the page)
+        local limit = maxRows or math.max(1, math.floor((parent:GetHeight() + top - 52) / rowH))
+        local shown = math.min(#rows, limit)
+        for i = 1, limit do
             local r = self.rows[i]
             local d = rows[i]
             if i <= shown or (i == 1 and #rows == 0) then
@@ -94,10 +96,10 @@ local function Table(parent, cols, left, top, actW, rowH, maxRows)
                 r:Hide()
             end
         end
-        if #rows > maxRows then
+        if #rows > limit then
             self.more = self.more or kit:Text(parent, 11, C.muted)
-            self.more:SetPoint("TOPLEFT", parent, "TOPLEFT", left, headerY - maxRows * rowH - 10)
-            self.more:SetText(("… %d more: narrow the search or the list."):format(#rows - maxRows))
+            self.more:SetPoint("TOPLEFT", parent, "TOPLEFT", left, headerY - limit * rowH - 10)
+            self.more:SetText(("… %d more: narrow the search or the list."):format(#rows - limit))
         elseif self.more then
             self.more:SetText("")
         end
@@ -349,7 +351,7 @@ local function BuildSell(p)
     sellStatus = kit:Text(p, 12, C.dim)
     sellStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 176, -22)
     sellStatus:SetWidth(700)
-    sellTable = Table(p, { { label = "Item", w = 220 }, { label = "Bag", w = 50, right = true }, { label = "Scanned", w = 140, right = true }, { label = "Status", w = 120 } }, 18, -58, 110, 24, 12)
+    sellTable = Table(p, { { label = "Item", w = 220 }, { label = "Bag", w = 50, right = true }, { label = "Scanned", w = 140, right = true }, { label = "Status", w = 120 } }, 18, -58, 110, 24)
 
     local x = 560
     sellPanel.name = Label(p, "", x, -58, 14, C.text)

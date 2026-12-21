@@ -49,6 +49,7 @@ end
 truthy("standalone window is not shown", not (ns.kit.frame and ns.kit.frame:IsShown()))
 ns.AHSelect("sell")
 truthy("sell page renders from the auction house tab", HasText(ns.GetPages().sell, "Nothing to sell"))
+truthy("sell empty message inside the panel", FAKEUI.InPanel(ns.GetPages().sell, panel))
 
 -- every page is inside the panel, at its real size
 for _, key in ipairs({ "buy", "sell", "mine", "mail", "sales", "scan" }) do
