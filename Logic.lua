@@ -394,6 +394,43 @@ function ns.ShopRemoveTerm(list, index)
     return false
 end
 
+-- True when the list object is one of the lists.
+function ns.InList(lists, list)
+    for _, l in ipairs(lists) do if l == list then return true end end
+    return false
+end
+
+-- Renames a list: the name is trimmed, and no other list may have it.
+function ns.ShopRenameList(shop, list, name)
+    name = (name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return false, "Give the list a name." end
+    for _, l in ipairs(shop.lists) do
+        if l ~= list and l.name == name then return false, "A list already has this name." end
+    end
+    list.name = name
+    return true
+end
+
+-- Deletes a list with its terms.
+function ns.ShopDeleteList(shop, list)
+    for i, l in ipairs(shop.lists) do
+        if l == list then table.remove(shop.lists, i) return true end
+    end
+    return false
+end
+
+-- Changes the term at index: trimmed, not empty, and not a duplicate of another term of the list.
+function ns.ShopEditTerm(list, index, term)
+    term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if term == "" then return false, "Empty term." end
+    if not list.terms[index] then return false, "No such term." end
+    for i, t in ipairs(list.terms) do
+        if i ~= index and t:lower() == term:lower() then return false, "Already in the list." end
+    end
+    list.terms[index] = term
+    return true
+end
+
 -- Most recent searches first, at most ten.
 function ns.ShopRemember(shop, term)
     if not term or term == "" then return end

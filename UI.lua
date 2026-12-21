@@ -140,44 +140,79 @@ local function Lists()
 end
 
 local buyTable, buyListsFrame, buyLists
+local buyListSel, buyEditing, buyDeletePending, buyRecentOpen = nil, nil, nil, true
+local buyAddBtn, buyRenameBtn, buyDeleteBtn, buySearchListBtn
 local listRows = {}
 
 -- Equipment: "listings" shows the single auctions of the picked item; a listing is picked, then confirmed.
 local buyView, buyPending, buyConfirmBtn, buyBackBtn = "results", nil, nil, nil
+-- The last message of an action (a purchase, a refusal, a list change) stays on the status line until the
+-- next action: the refresh shows it instead of the search summary.
+local buyNote = nil
+local function BuyNote(msg)
+    buyNote = msg
+    buyStatus:SetText(msg or "")
+end
 
 local function RenderBuy()
     local shop = ns.Shop()
     local inListings = buyView == "listings"
     if buyConfirmBtn then buyConfirmBtn:SetShown(inListings) end
     if buyBackBtn then buyBackBtn:SetShown(inListings) end
-    -- lists: folder rows and term rows, one table for the whole column
+    -- lists: a folder row per list (open or hide, select), its term rows when open (search, edit);
+    -- then the recent searches (search, add to the selected list)
+    local shop = ns.Shop()
+    if not (buyListSel and buyListSel.name and ns.InList(shop.lists, buyListSel)) then buyListSel = shop.lists[1] end
     local rows = {}
-    for li, l in ipairs(shop.lists) do
-        rows[#rows + 1] = { cells = { (l.open and "- " or "+ ") .. l.name .. "  (" .. #l.terms .. ")" }, a1 = {
-            label = l.open and "Hide" or "Open", fn = function() l.open = not l.open; kit:Refresh() end } }
+    for _, l in ipairs(shop.lists) do
+        local mark = (l == buyListSel) and "> " or "  "
+        rows[#rows + 1] = { cells = { mark .. (l.open and "- " or "+ ") .. l.name .. "  (" .. #l.terms .. ")" },
+            a1 = { label = l.open and "Hide" or "Open", fn = function() l.open = not l.open; kit:Refresh() end },
+            a2 = { label = "Use", fn = function() buyListSel = l; kit:Refresh() end } }
         if l.open then
             for ti, t in ipairs(l.terms) do
-                rows[#rows + 1] = { cells = { "    \"" .. t .. "\"" }, a1 = { label = "Search", fn = function()
-                    ns.SearchFor(t, function(ok, msg) buyStatus:SetText(msg); kit:Refresh() end) end },
-                    a2 = { label = "x", fn = function() ns.ShopRemoveTerm(l, ti); kit:Refresh() end } }
+                rows[#rows + 1] = { cells = { "      \"" .. t .. "\"" },
+                    a1 = { label = "Search", fn = function()
+                        ns.SearchFor(t, function(ok, msg) BuyNote(msg); kit:Refresh() end) end },
+                    a2 = { label = "Edit", fn = function()
+                        buyEditing = { list = l, index = ti }
+                        buyFindBox:SetText(t)
+                        BuyNote("Change the term, then press Save term.")
+                        kit:Refresh() end } }
             end
         end
     end
-    buyLists:Set(rows, "Create a list above, then add search terms to it.")
+    rows[#rows + 1] = { cells = { (buyRecentOpen and "- " or "+ ") .. "Recent searches  (" .. #shop.recent .. ")" },
+        a1 = { label = buyRecentOpen and "Hide" or "Open", fn = function() buyRecentOpen = not buyRecentOpen; kit:Refresh() end } }
+    if buyRecentOpen then
+        for _, t in ipairs(shop.recent) do
+            rows[#rows + 1] = { cells = { "      \"" .. t .. "\"" },
+                a1 = { label = "Search", fn = function()
+                    ns.SearchFor(t, function(ok, msg) BuyNote(msg); kit:Refresh() end) end },
+                a2 = { label = "Add", fn = function()
+                    if not buyListSel then BuyNote("Select a list first.") return kit:Refresh() end
+                    local ok, why = ns.ShopAddTerm(buyListSel, t)
+                    BuyNote(ok and ("Added to " .. buyListSel.name) or why)
+                    kit:Refresh() end } }
+        end
+    end
+    buyLists:Set(rows, "Create a list below, then add search terms to it.")
+    if buyAddBtn and buyAddBtn.label then buyAddBtn.label:SetText(buyEditing and "Save term" or "Add to list") end
+    buyDeleteBtn.label:SetText(buyDeletePending and buyDeletePending == buyListSel and "Confirm delete" or "Delete list")
     -- results of the last search, or the single auctions of the picked item
     local res = {}
     if inListings then
         for _, l in ipairs(ns.shop.listings or {}) do
             local a = { label = "Select", enabled = not l.mine, fn = function()
                 buyPending = { key = ns.shop.listingKey, auctionID = l.auctionID, price = l.price }
-                buyStatus:SetText("Confirm to buy this auction for " .. ns.Money(l.price) .. ".")
+                BuyNote("Confirm to buy this auction for " .. ns.Money(l.price) .. ".")
                 kit:Refresh()
             end }
             if l.mine then a = { label = "Yours", enabled = false, fn = function() end } end
             res[#res + 1] = { cells = { ns.shop.listingName or "Listing", tostring(l.qty), ns.Money(l.price), "per auction" }, a1 = a }
         end
         buyTable:Set(res)
-        buyStatus:SetText(buyPending and buyStatus:GetText() or ("Listings for " .. (ns.shop.listingName or "this item") .. ": pick one, then confirm."))
+        if not buyNote then buyStatus:SetText("Listings for " .. (ns.shop.listingName or "this item") .. ": pick one, then confirm.") end
         return
     end
     for _, r in ipairs(ns.shop.results or {}) do
@@ -185,14 +220,14 @@ local function RenderBuy()
         if r.commodity then
             a = { label = "Buy", fn = function()
                 local q = tonumber(buyQtyBox:GetText()) or 1
-                ns.BuyCommodityUnits(r.itemID, q, function(ok, msg) buyStatus:SetText(msg); kit:Refresh() end) end }
+                ns.BuyCommodityUnits(r.itemID, q, function(ok, msg) BuyNote(msg); kit:Refresh() end) end }
         else
             a = { label = "Listings", fn = function()
                 ns.ListingsFor(r.key, function(ok, rows)
-                    if not ok then buyStatus:SetText(rows); kit:Refresh(); return end
+                    if not ok then BuyNote(rows); kit:Refresh(); return end
                     ns.shop.listings, ns.shop.listingKey, ns.shop.listingName = rows, r.key, r.name
                     buyView, buyPending = "listings", nil
-                    if #rows == 0 then buyStatus:SetText("No single auction for " .. r.name .. " right now.") end
+                    if #rows == 0 then BuyNote("No single auction for " .. r.name .. " right now.") end
                     kit:Refresh()
                 end)
             end }
@@ -201,20 +236,26 @@ local function RenderBuy()
         res[#res + 1] = { cells = { r.name, tostring(r.qty), priceText, r.commodity and "per unit" or "per auction" }, a1 = a }
     end
     buyTable:Set(res, "Search a term, or open a list and press Search.")
-    buyStatus:SetText(ns.shop.term and (#(ns.shop.results or {}) .. " result(s) for \"" .. ns.shop.term .. "\"") or "Search a term or a list.")
+    if not buyNote then buyStatus:SetText(ns.shop.term and (#(ns.shop.results or {}) .. " result(s) for \"" .. ns.shop.term .. "\"") or "Search a term or a list.") end
 end
 
 local function BuildBuy(p)
     Label(p, "Search", 18, -14, 13, C.dim)
     buyFindBox = Input(p, 260, 84, -12)
     Btn(p, "Search", 90, true, 352, -11, function()
-        ns.SearchFor(buyFindBox:GetText(), function(ok, msg) buyStatus:SetText(msg); kit:Refresh() end) end)
-    Btn(p, "Add to list", 110, false, 450, -11, function()
+        ns.SearchFor(buyFindBox:GetText(), function(ok, msg) BuyNote(msg); kit:Refresh() end) end)
+    buyAddBtn = Btn(p, "Add to list", 110, false, 450, -11, function()
         local t = buyFindBox:GetText()
-        local l = Lists()[1]
-        if not l then buyStatus:SetText("Create a list first.") return end
+        if buyEditing then
+            local ok, why = ns.ShopEditTerm(buyEditing.list, buyEditing.index, t)
+            BuyNote(ok and ("Term saved in " .. buyEditing.list.name) or why)
+            if ok then buyEditing = nil; buyFindBox:SetText("") end
+            return kit:Refresh()
+        end
+        local l = buyListSel
+        if not l then BuyNote("Create or select a list first.") return kit:Refresh() end
         local ok, why = ns.ShopAddTerm(l, t)
-        buyStatus:SetText(ok and ("Added to " .. l.name) or why)
+        BuyNote(ok and ("Added to " .. l.name) or why)
         kit:Refresh()
     end)
     Label(p, "Quantity", 580, -14, 13, C.dim)
@@ -223,20 +264,47 @@ local function BuildBuy(p)
     buyStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -46)
     buyStatus:SetWidth(900)
 
-    -- lists (left)
+    -- lists (left): the table, then the list controls at the bottom of the column
     Label(p, "SHOPPING LISTS", 18, -74, 11, C.accent)
     buyLists = Table(p, { { label = "List", w = 170 } }, 18, -94, 120, 24)
-    buyLists.bottom = 60
-    -- the new-list box sits at the bottom of the lists column, under the list
+    buyLists.bottom = 100
     newListBox = Input(p, 160, 18, 0, "")
-    newListBox:ClearAllPoints(); newListBox:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 18)
+    newListBox:ClearAllPoints(); newListBox:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 60)
     local newBtn = Btn(p, "New list", 90, false, 186, 0, function()
         local l, why = ns.ShopAddList(ns.Shop(), newListBox:GetText())
-        buyStatus:SetText(l and ("List created: " .. l.name) or why)
-        if l then newListBox:SetText("") end
+        BuyNote(l and ("List created: " .. l.name) or why)
+        if l then newListBox:SetText(""); buyListSel = l end
         kit:Refresh()
     end)
-    newBtn:ClearAllPoints(); newBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 186, 18)
+    newBtn:ClearAllPoints(); newBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 186, 60)
+    buyRenameBtn = Btn(p, "Rename", 90, false, 18, 0, function()
+        if not buyListSel then BuyNote("Select a list first.") return kit:Refresh() end
+        local ok, why = ns.ShopRenameList(ns.Shop(), buyListSel, newListBox:GetText())
+        BuyNote(ok and ("Renamed to " .. buyListSel.name) or why)
+        if ok then newListBox:SetText("") end
+        kit:Refresh()
+    end)
+    buyRenameBtn:ClearAllPoints(); buyRenameBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 18)
+    -- deleting takes two presses: the first asks, the second deletes
+    buyDeleteBtn = Btn(p, "Delete list", 90, false, 116, 0, function()
+        if not buyListSel then BuyNote("Select a list first.") return kit:Refresh() end
+        if buyDeletePending ~= buyListSel then
+            buyDeletePending = buyListSel
+            BuyNote("Press Confirm delete to remove the list \"" .. buyListSel.name .. "\" and its terms.")
+            return kit:Refresh()
+        end
+        local name = buyListSel.name
+        ns.ShopDeleteList(ns.Shop(), buyListSel)
+        buyListSel, buyDeletePending = nil, nil
+        BuyNote("List deleted: " .. name .. ".")
+        kit:Refresh()
+    end)
+    buyDeleteBtn:ClearAllPoints(); buyDeleteBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 116, 18)
+    buySearchListBtn = Btn(p, "Search list", 90, true, 214, 0, function()
+        if not buyListSel then BuyNote("Select a list first.") return kit:Refresh() end
+        ns.SearchTerms(buyListSel.name, buyListSel.terms, function(ok, msg) BuyNote(msg); kit:Refresh() end)
+    end)
+    buySearchListBtn:ClearAllPoints(); buySearchListBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 214, 18)
 
     -- results (right)
     Label(p, "RESULTS", 330, -74, 11, C.accent)
@@ -248,11 +316,11 @@ local function BuildBuy(p)
     end)
     buyBackBtn:ClearAllPoints(); buyBackBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 330, 64)
     buyConfirmBtn = Btn(p, "Confirm purchase", 160, true, 470, 0, function()
-        if not buyPending then buyStatus:SetText("Select a listing first."); return end
+        if not buyPending then BuyNote("Select a listing first."); return end
         local pick = buyPending
         buyPending = nil
         ns.BuyListing(pick, function(ok, msg)
-            buyStatus:SetText(msg)
+            BuyNote(msg)
             if ok then buyView = "results" end
             kit:Refresh()
         end)
@@ -623,6 +691,8 @@ function ns.ScanInfoText()
     return text
 end
 
+local ScopeLists   -- defined below, with the chart; declared here so the sales text can call it
+
 function ns.SalesText()
     local sales, purchases = ScopeLists()
     local lines = { "Characters: " .. (salesChar or "all") .. "   (button above changes it)", "" }
@@ -654,7 +724,7 @@ local salesCharBtn, chartTitle
 local chartKind = "sold"         -- "sold" or "bought": what the chart counts
 
 -- Sales and purchases of the selected character, or of all characters.
-local function ScopeLists()
+function ScopeLists()
     local db = ns.Store()
     local sales, purchases = {}, {}
     local function add(c)
