@@ -21,7 +21,7 @@ end
 
 -- ------------------------------------------------------------ saved variables
 
-local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = true }
+local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = false }
 
 local function PrepareProfile(p)
     for k, v in pairs(PROFILE_DEFAULTS) do
