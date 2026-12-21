@@ -73,7 +73,7 @@ local function Table(parent, cols, left, top, actW, rowH, maxRows)
         rows = rows or {}
         self.empty:SetText(#rows == 0 and (emptyMsg or "") or "")
         -- maxRows nil: as many rows as the page's height holds below the header (the list fills the page)
-        local limit = maxRows or math.max(1, math.floor((parent:GetHeight() + top - 52) / rowH))
+        local limit = maxRows or math.max(1, math.floor((parent:GetHeight() + top - 52 - (T.bottom or 0)) / rowH))
         local shown = math.min(#rows, limit)
         for i = 1, limit do
             local r = self.rows[i]
@@ -225,23 +225,29 @@ local function BuildBuy(p)
 
     -- lists (left)
     Label(p, "SHOPPING LISTS", 18, -74, 11, C.accent)
-    buyLists = Table(p, { { label = "List", w = 170 } }, 18, -94, 120, 24, 14)
-    newListBox = Input(p, 160, 18, -94 - 14 * 24 - 40, "")
-    Btn(p, "New list", 90, false, 186, -94 - 14 * 24 - 40, function()
+    buyLists = Table(p, { { label = "List", w = 170 } }, 18, -94, 120, 24)
+    buyLists.bottom = 60
+    -- the new-list box sits at the bottom of the lists column, under the list
+    newListBox = Input(p, 160, 18, 0, "")
+    newListBox:ClearAllPoints(); newListBox:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 18)
+    local newBtn = Btn(p, "New list", 90, false, 186, 0, function()
         local l, why = ns.ShopAddList(ns.Shop(), newListBox:GetText())
         buyStatus:SetText(l and ("List created: " .. l.name) or why)
         if l then newListBox:SetText("") end
         kit:Refresh()
     end)
+    newBtn:ClearAllPoints(); newBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 186, 18)
 
     -- results (right)
     Label(p, "RESULTS", 330, -74, 11, C.accent)
-    buyTable = Table(p, { { label = "Item", w = 200 }, { label = "Qty", w = 50, right = true }, { label = "Price", w = 140, right = true }, { label = "Basis", w = 90 } }, 330, -94, 120, 24, 16)
-    buyBackBtn = Btn(p, "Back to results", 140, false, 320, -520, function()
+    buyTable = Table(p, { { label = "Item", w = 200 }, { label = "Qty", w = 50, right = true }, { label = "Price", w = 140, right = true }, { label = "Basis", w = 90 } }, 330, -94, 120, 24)
+    buyTable.bottom = 110
+    buyBackBtn = Btn(p, "Back to results", 140, false, 320, 0, function()
         buyView, buyPending = "results", nil
         kit:Refresh()
     end)
-    buyConfirmBtn = Btn(p, "Confirm purchase", 160, true, 470, -520, function()
+    buyBackBtn:ClearAllPoints(); buyBackBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 330, 64)
+    buyConfirmBtn = Btn(p, "Confirm purchase", 160, true, 470, 0, function()
         if not buyPending then buyStatus:SetText("Select a listing first."); return end
         local pick = buyPending
         buyPending = nil
@@ -251,8 +257,10 @@ local function BuildBuy(p)
             kit:Refresh()
         end)
     end)
+    buyConfirmBtn:ClearAllPoints(); buyConfirmBtn:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 500, 64)
     buyConfirmBtn:Hide(); buyBackBtn:Hide()
-    pages.buy.note = kit:Hint(p, "Commodities: the game asks for its own confirmation. Equipment: Listings shows the single auctions, you pick one and confirm; the price is read again before buying.", 320, -560, 640)
+    pages.buy.note = kit:Hint(p, "Commodities: the game asks for its own confirmation. Equipment: Listings shows the single auctions, you pick one and confirm; the price is read again before buying.", 330, 0, 640)
+    pages.buy.note:ClearAllPoints(); pages.buy.note:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 330, 18)
 end
 
 -- ------------------------------------------------------------ SELL
@@ -563,8 +571,10 @@ local function BuildMine(p)
     mineStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -46)
     mineStatus:SetWidth(900)
     mineTable = Table(p, { { label = "Item", w = 230 }, { label = "Qty", w = 50, right = true }, { label = "My price (unit)", w = 150, right = true },
-                           { label = "Position", w = 180 }, { label = "Left", w = 90, right = true } }, 18, -80, 150, 24, 16)
-    kit:Hint(p, "Cancelling sends the item to the mailbox. It is not put back in the bags: take it from the mailbox, then post it again from Sell.", 18, -540, 880)
+                           { label = "Position", w = 180 }, { label = "Left", w = 90, right = true } }, 18, -80, 150, 24)
+    mineTable.bottom = 40
+    local mineHint = kit:Hint(p, "Cancelling sends the item to the mailbox. It is not put back in the bags: take it from the mailbox, then post it again from Sell.", 18, 0, 880)
+    mineHint:ClearAllPoints(); mineHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 14)
 end
 
 -- ------------------------------------------------------------ MAILBOX
@@ -589,8 +599,10 @@ local function BuildMail(p)
     mailStatus = kit:Text(p, 12, C.dim)
     mailStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -14)
     mailStatus:SetWidth(900)
-    mailTable = Table(p, { { label = "Item", w = 300 }, { label = "Qty", w = 70, right = true }, { label = "Reason", w = 200 } }, 18, -50, 120, 24, 16)
-    kit:Hint(p, "Taking an item is a click in the mailbox, with the mailbox open. The game then puts it in the bags, ready to post.", 18, -540, 880)
+    mailTable = Table(p, { { label = "Item", w = 300 }, { label = "Qty", w = 70, right = true }, { label = "Reason", w = 200 } }, 18, -50, 120, 24)
+    mailTable.bottom = 40
+    local mailHint = kit:Hint(p, "Taking an item is a click in the mailbox, with the mailbox open. The game then puts it in the bags, ready to post.", 18, 0, 880)
+    mailHint:ClearAllPoints(); mailHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 14)
 end
 
 -- ------------------------------------------------------------ text pages (Sales, Scan)
