@@ -91,12 +91,21 @@ ns.kit:Refresh()
 truthy("draft shows the chosen duration", HasText(sellPage, "Duration: 2 h"))
 truthy("draft panel shows the item name", HasText(sellPage, "Linen Cloth"))
 
--- every page is inside the panel, at its real size
+-- every page is inside the panel, at its real size; every shown element of it is too
+local function ShownInside(f, panel, path)
+    if not FAKEUI.Visible(f) then return end
+    if f ~= panel and not FAKEUI.InPanel(f, panel) then
+        error(("FAIL: %s: element %s is outside the panel"):format(path, tostring(f.name or f.kind)), 0)
+    end
+    for i, c in ipairs({ f:GetChildren() }) do ShownInside(c, panel, path .. "/" .. tostring(i)) end
+end
 for _, key in ipairs({ "buy", "sell", "mine", "mail", "sales", "scan" }) do
     ns.AHSelect(key)
     local page = ns.GetPages()[key]
     truthy(key .. " page shown", page:IsShown())
     truthy(key .. " page inside the panel", FAKEUI.InPanel(page, panel))
+    ShownInside(page, panel, key)
+    passed = passed + 1
 end
 
 -- another tab (an addon's, through LibAHTab) takes the window: our panel is hidden
@@ -117,5 +126,14 @@ truthy("other addon panel hidden", not other:IsShown())
 -- the game's own tab takes the window: our panel is hidden
 AuctionHouseFrame:SetDisplayMode({ "buy" })
 truthy("our panel hidden by a game tab", not panel:IsShown())
+
+-- Buy from the tab, standalone window hidden: a search shows its results as rows inside the panel
+ns.AHSelect("buy")
+FAKE.ahList = { { itemKey = { itemID = 2589 }, minPrice = 1500, totalQuantity = 30 } }
+ns.SearchFor("linen", function() end)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+ns.kit:Refresh()
+truthy("buy result row shown", HasText(ns.GetPages().buy, "Item 2589"))
+truthy("buy page still inside the panel", FAKEUI.InPanel(ns.GetPages().buy, panel))
 
 print(("test_layout: %d checks"):format(passed))
