@@ -69,7 +69,13 @@ function FAKE.fire(event, ...)
 end
 
 C_Item = {
-    GetItemInfoInstant = function(link) return tonumber(tostring(link):match("item:(%d+)")) end,
+    -- itemID, itemType, subType, equipLoc, icon: types and icons come from FAKE.itemTypes / FAKE.itemIcons
+    GetItemInfoInstant = function(link)
+        local id = tonumber(tostring(link):match("item:(%d+)"))
+        local types = FAKE.itemTypes or {}
+        local icons = FAKE.itemIcons or {}
+        return id, types[id] or "Miscellaneous", "", "", icons[id] or "Interface\\Icons\\INV_Misc_Bag_08"
+    end,
     GetItemLink = function(loc) return loc.link end,
     GetItemInfo = function(link) return "Item " .. (tostring(link):match("item:(%d+)") or tostring(link)), link end,
 }
