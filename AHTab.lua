@@ -72,13 +72,13 @@ local function ShowPage(key)
     if ns.OnChanged then ns.OnChanged() end
 end
 
--- Scales the stage so that it fits the panel (never above 100 %).
+-- The stage is shown at its real size, filling the panel. It is no longer scaled down: a scaled page
+-- made the text too small to read.
 local function Fit()
     if not (panel and stage) then return end
-    local w, h = panel:GetWidth(), panel:GetHeight()
-    if not w or not h or w <= 0 or h <= 0 then return end
-    local s = math.min(w / (STAGE_W + 0), h / (PAGE_H + BAR_H), 1)
-    stage:SetScale(s)
+    stage:SetScale(1)
+    stage:ClearAllPoints()
+    stage:SetAllPoints(panel)
 end
 
 local function Build()
