@@ -89,8 +89,8 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         local now = time()
         if event == "AUCTION_HOUSE_AUCTION_CREATED" then
             ns.OnAuctionCreated(state, arg1)
-        elseif event == "AUCTION_CANCELED" or event == "AUCTION_HOUSE_AUCTIONS_EXPIRED" then
-            ns.OnAuctionGone(state, arg1)
+        -- AUCTION_CANCELED, AUCTION_HOUSE_AUCTIONS_EXPIRED and the expired notification are read by
+        -- Sell.lua, which also removes the auction (it needs the record before it goes).
         elseif event == "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" then
             local notification, auctionID = arg1, arg3
             if IsNotification(notification, "AuctionSold") then
@@ -98,8 +98,6 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
                 if sale then
                     ns.Print(("Vente : %s x%d pour %s."):format(sale.name, sale.quantity, ns.Money(sale.total)))
                 end
-            elseif IsNotification(notification, "AuctionExpired") then
-                ns.OnAuctionGone(state, auctionID)
             elseif IsNotification(notification, "AuctionWon") then
                 local won = ns.OnBidWon(state, auctionID, now)
                 if won then

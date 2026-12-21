@@ -281,3 +281,134 @@ function ns.OnCommodityBought(state, itemID, name, quantity, total, partial, now
         quantity = qty, total = total, unitPrice = qty > 0 and total / qty or total,
         commodity = true, partial = partial and true or false })
 end
+
+-- ------------------------------------------------------------ selling (v0.2)
+
+-- Durations offered for a posting, in hours: the values Auctionator uses on Forever
+-- (Auctionator/Source_Forever/Constants.lua). Other values are refused before they reach the game.
+ns.DURATIONS = { 2, 8, 24 }
+ns.AFTER_CUT = 0.95          -- the auction house keeps 5 % of a sale (Auctionator: AfterAHCut)
+ns.UNDERCUT = 1              -- copper under the lowest price when we undercut
+ns.MAX_PRICE = 99999990000   -- 9 999 999 gold, in copper
+
+function ns.ValidDuration(hours)
+    for _, d in ipairs(ns.DURATIONS) do
+        if hours == d then return true end
+    end
+    return false
+end
+
+-- A price typed by the player: a whole number of copper, from 1 to MAX_PRICE.
+-- Returns the price, or nil and the reason in French (shown to the player as is).
+function ns.ParsePrice(text)
+    local n = tonumber(text)
+    if not n then return nil, "Prix invalide : entrez un nombre de cuivre." end
+    if n ~= math.floor(n) then return nil, "Prix invalide : le prix est un nombre entier de cuivre." end
+    if n < 1 then return nil, "Prix trop bas : au moins 1 cuivre." end
+    if n > ns.MAX_PRICE then return nil, "Prix trop haut pour l'hôtel des ventes." end
+    return n
+end
+
+-- Price that undercuts the lowest known price by UNDERCUT copper (never below 1).
+function ns.Undercut(lowest)
+    lowest = tonumber(lowest)
+    if not lowest or lowest <= 1 then return lowest end
+    return math.max(1, lowest - ns.UNDERCUT)
+end
+
+-- Position of one of our postings against the lowest known unit price.
+-- Returns "best" (we are the lowest, or tied), "under" (someone is lower, pct = how much above),
+-- or "unknown" when no scan price is known.
+function ns.PositionOf(myUnit, lowest)
+    myUnit, lowest = tonumber(myUnit), tonumber(lowest)
+    if not myUnit or not lowest or lowest <= 0 then return "unknown", nil end
+    if myUnit <= lowest then return "best", 0 end
+    return "under", (myUnit - lowest) / lowest * 100
+end
+
+-- Total of an auction: a commodity sells its unit price times the quantity, an item its price.
+function ns.DraftTotal(commodity, unitOrTotal, quantity)
+    if commodity then return (unitOrTotal or 0) * (quantity or 1) end
+    return unitOrTotal or 0
+end
+
+-- The deposit is more than what the sale would bring in (after the 5 % cut).
+function ns.DepositTooHigh(deposit, total)
+    if not deposit or not total then return false end
+    return deposit > ns.NetProceeds(total)
+end
+
+function ns.NetProceeds(total)
+    return math.floor((total or 0) * ns.AFTER_CUT)
+end
+
+-- ------------------------------------------------------------ shopping lists
+
+-- shop = { lists = { { name, open, terms = { "..." } } }, recent = { "..." } }
+function ns.ShopAddList(shop, name)
+    name = (name or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if name == "" then return nil, "Donnez un nom à la liste." end
+    for _, l in ipairs(shop.lists) do
+        if l.name == name then return nil, "Une liste porte déjà ce nom." end
+    end
+    local list = { name = name, open = true, terms = {} }
+    table.insert(shop.lists, list)
+    return list
+end
+
+function ns.ShopAddTerm(list, term)
+    term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if term == "" then return false, "Terme vide." end
+    for _, t in ipairs(list.terms) do
+        if t:lower() == term:lower() then return false, "Déjà dans la liste." end
+    end
+    table.insert(list.terms, term)
+    return true
+end
+
+function ns.ShopRemoveTerm(list, index)
+    if list.terms[index] then table.remove(list.terms, index) return true end
+    return false
+end
+
+-- Most recent searches first, at most ten.
+function ns.ShopRemember(shop, term)
+    if not term or term == "" then return end
+    for i = #shop.recent, 1, -1 do
+        if shop.recent[i]:lower() == term:lower() then table.remove(shop.recent, i) end
+    end
+    table.insert(shop.recent, 1, term)
+    while #shop.recent > 10 do table.remove(shop.recent) end
+end
+
+-- ------------------------------------------------------------ returns (mailbox)
+
+ns.MAX_RETURNS = 200
+
+-- An item the game sent back to the mailbox (cancelled or expired auction).
+-- rec = { auctionID, itemID, name, quantity, reason, time }
+function ns.AddReturn(state, rec)
+    state.returns = state.returns or {}
+    rec.key = tostring(rec.auctionID or "") .. ":" .. tostring(rec.time or 0) .. ":" .. #state.returns
+    table.insert(state.returns, rec)
+    while #state.returns > ns.MAX_RETURNS do table.remove(state.returns, 1) end
+    return rec
+end
+
+-- Removes a returned item once it is back in the bags. Returns the record or nil.
+function ns.TakeReturn(state, key)
+    for i, r in ipairs(state.returns or {}) do
+        if r.key == key then table.remove(state.returns, i) return r end
+    end
+    return nil
+end
+
+-- ------------------------------------------------------------ action log (for /fah diag)
+
+ns.LOG_MAX = 60
+
+function ns.LogAction(db, text, now)
+    db.actions = db.actions or {}
+    table.insert(db.actions, { time = now or 0, text = tostring(text) })
+    while #db.actions > ns.LOG_MAX do table.remove(db.actions, 1) end
+end

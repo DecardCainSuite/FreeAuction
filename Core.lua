@@ -21,7 +21,7 @@ end
 
 -- ------------------------------------------------------------ saved variables
 
-local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = false }
+local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = false, depWarn = true }
 
 local function PrepareProfile(p)
     for k, v in pairs(PROFILE_DEFAULTS) do
@@ -66,7 +66,7 @@ function ns.CharState()
     local key = ns.CharKey()
     local c = db.chars[key]
     if not c then
-        c = { pending = {}, auctions = {}, sales = {} }
+        c = { pending = {}, auctions = {}, sales = {}, returns = {}, owned = {} }
         db.chars[key] = c
     end
     return c
@@ -114,9 +114,14 @@ SlashCmdList["FREEAUCTION"] = function(msg)
         ns.StartScan()
     elseif cmd == "sales" then
         ns.Open("sales")
+    elseif cmd == "buy" or cmd == "sell" or cmd == "mine" or cmd == "mail" then
+        ns.Open(cmd)
+    elseif cmd == "diag" then
+        -- one paste gives everything needed to read a failure: calls, state, last actions and errors
+        ns.API.Diagnose(ns.Store(), function(line) print("Free Auction: " .. line) end)
     elseif cmd == "" then
         ns.Toggle()
     else
-        ns.Print("commandes : /fah (fenêtre), /fah scan (scan de l'hôtel des ventes ouvert), /fah sales (ventes).")
+        ns.Print("commandes : /fah (fenêtre), /fah scan, /fah sales, /fah buy, /fah sell, /fah mine, /fah mail, /fah diag (diagnostic).")
     end
 end
