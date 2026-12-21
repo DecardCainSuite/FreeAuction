@@ -667,6 +667,7 @@ local function Build()
     kit:ProfilesPage(pages.profiles, { mgr = function() return ns.profiles end, title = "Free Auction" })
 
     -- Each page is rendered on its own: an error in one page is recorded and does not stop the others.
+    -- The error is shown in the chat, kept in the saved data, and passed to the game's error handler (BugJar).
     local function Safe(name, fn)
         local ok, err = pcall(fn)
         if not ok then
@@ -674,6 +675,9 @@ local function Build()
             db.errors = db.errors or {}
             table.insert(db.errors, { time = time(), event = "page " .. name, err = tostring(err) })
             if ns.LogAction then ns.LogAction(db, "page error " .. name .. ": " .. tostring(err), time()) end
+            ns.Print("|cffff4040Error|r on the " .. name .. " page: " .. tostring(err))
+            local handler = geterrorhandler and geterrorhandler()
+            if handler then pcall(handler, "FreeAuction " .. name .. ": " .. tostring(err)) end
         end
     end
     kit:OnRefresh(function()
