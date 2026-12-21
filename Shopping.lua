@@ -28,10 +28,10 @@ end
 function ns.SearchFor(term, done)
     done = done or function() end
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return done(false, "Tapez un terme de recherche.") end
-    if ns.scanning then return done(false, "Un scan est en cours : la recherche attendra la fin du scan.") end
-    if ns.shop.searching then return done(false, "Une recherche est déjà en cours.") end
-    if ns.API.Throttled() then return done(false, "L'hôtel des ventes est occupé. Réessayez dans un instant.") end
+    if term == "" then return done(false, "Type a search term.") end
+    if ns.scanning then return done(false, "A scan is running: the search waits for it to finish.") end
+    if ns.shop.searching then return done(false, "A search is already running.") end
+    if ns.API.Throttled() then return done(false, "The auction house is busy. Try again in a moment.") end
     local ok, err = ns.API.Search(term)
     if not ok then
         ns.Print(err)
@@ -43,7 +43,7 @@ function ns.SearchFor(term, done)
     C_Timer.After(TIMEOUT, function()
         if ns.shop.searching and ns.shop.searching.token == token then
             ns.shop.searching = nil
-            local msg = "Pas de réponse du jeu à la recherche."
+            local msg = "No answer from the game to the search."
             ns.Print(msg)
             done(false, msg)
         end
@@ -56,9 +56,13 @@ local function BuildResults()
     local out = {}
     local entries = C_AuctionHouse.GetBrowseResults and C_AuctionHouse.GetBrowseResults() or {}
     for _, e in ipairs(entries) do
-        local id, price, qty = ns.SummaryPrice(e)
+        -- Every browse row is kept, as Auctionator does: equipment rows often have no summary price
+        -- (minPrice 0) and are opened through their listings. Price 0 means "see listings".
+        local id = type(e) == "table" and type(e.itemKey) == "table" and tonumber(e.itemKey.itemID)
         if id then
-            local name = (C_Item and C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(id))) or ("Objet " .. id)
+            local price = tonumber(e.minPrice) or 0
+            local qty = tonumber(e.totalQuantity) or 0
+            local name = (C_Item and C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(id))) or ("Item " .. id)
             out[#out + 1] = { itemID = id, name = name, price = price, qty = qty,
                               commodity = IsCommodityKey(e.itemKey), key = e.itemKey }
         end
@@ -71,15 +75,15 @@ end
 function ns.BuyCommodityUnits(itemID, qty, done)
     done = done or function() end
     qty = tonumber(qty)
-    if not qty or qty < 1 or qty ~= math.floor(qty) then return done(false, "Quantité invalide.") end
+    if not qty or qty < 1 or qty ~= math.floor(qty) then return done(false, "Invalid quantity.") end
     local ok, err = ns.API.BuyCommodity(itemID, qty)
     if not ok then
         ns.Print(err)
-        ns.LogAction(ns.Store(), "achat refusé : " .. err, time())
+        ns.LogAction(ns.Store(), "purchase refused: " .. err, time())
         return done(false, err)
     end
-    ns.LogAction(ns.Store(), ("achat commodité demandé : %d de l'objet %d"):format(qty, itemID), time())
-    done(true, "Confirmez l'achat dans la fenêtre du jeu.")
+    ns.LogAction(ns.Store(), ("commodity purchase requested: %d of item %d"):format(qty, itemID), time())
+    done(true, "Confirm the purchase in the game window.")
 end
 
 -- ------------------------------------------------------------ equipment: single auctions
@@ -106,9 +110,9 @@ end
 -- Lists the single auctions of an item. done(ok, rows | message). Refused during a scan or another search.
 function ns.ListingsFor(itemKey, done)
     done = done or function() end
-    if ns.scanning then return done(false, "Un scan est en cours : attendez sa fin.") end
-    if ns.shop.listing or ns.shop.searching then return done(false, "Une recherche est déjà en cours.") end
-    if ns.API.Throttled() then return done(false, "L'hôtel des ventes est occupé. Réessayez dans un instant.") end
+    if ns.scanning then return done(false, "A scan is running: wait for it to finish.") end
+    if ns.shop.listing or ns.shop.searching then return done(false, "A search is already running.") end
+    if ns.API.Throttled() then return done(false, "The auction house is busy. Try again in a moment.") end
     local ok, err = ns.API.SearchItem(itemKey)
     if not ok then
         ns.Print(err)
@@ -119,7 +123,7 @@ function ns.ListingsFor(itemKey, done)
     C_Timer.After(TIMEOUT, function()
         if ns.shop.listing and ns.shop.listing.token == token then
             ns.shop.listing = nil
-            done(false, "Pas de réponse du jeu à la recherche d'annonces.")
+            done(false, "No answer from the game to the listing search.")
         end
     end)
     return true
@@ -129,25 +133,25 @@ end
 -- the auction is gone, is ours, or its price changed since the player saw it.
 function ns.BuyListing(pick, done)
     done = done or function() end
-    if not pick or not pick.key or not pick.auctionID or not pick.price then return done(false, "Annonce non choisie.") end
+    if not pick or not pick.key or not pick.auctionID or not pick.price then return done(false, "No listing chosen.") end
     local found
     for _, r in ipairs(ReadListings(pick.key)) do
         if r.auctionID == pick.auctionID then found = r end
     end
     if not found or found.mine then
-        return done(false, "Cette annonce n'existe plus. Relancez la recherche d'annonces.")
+        return done(false, "This listing no longer exists. Run the listing search again.")
     end
     if found.price ~= pick.price then
-        return done(false, "Le prix a changé (" .. ns.Money(found.price) .. "). Vérifiez l'annonce avant d'acheter.")
+        return done(false, "The price changed (" .. ns.Money(found.price) .. "). Check the listing before buying.")
     end
     local ok, err = ns.API.PlaceBid(pick.auctionID, pick.price)
     if not ok then
         ns.Print(err)
-        ns.LogAction(ns.Store(), "achat refusé : " .. err, time())
+        ns.LogAction(ns.Store(), "purchase refused: " .. err, time())
         return done(false, err)
     end
-    ns.LogAction(ns.Store(), ("achat d'une annonce à %s (enchère %s)"):format(ns.Money(pick.price), tostring(pick.auctionID)), time())
-    done(true, "Achat envoyé au jeu pour " .. ns.Money(pick.price) .. ".")
+    ns.LogAction(ns.Store(), ("purchase of a listing at %s (auction %s)"):format(ns.Money(pick.price), tostring(pick.auctionID)), time())
+    done(true, "Purchase sent to the game for " .. ns.Money(pick.price) .. ".")
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -157,7 +161,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if not s or not SameKey(key, s.key) then return end
         ns.shop.listing = nil
         local ok, rows = pcall(ReadListings, s.key)
-        if not ok then return s.done(false, "Lecture des annonces impossible : " .. tostring(rows)) end
+        if not ok then return s.done(false, "Reading the listings failed: " .. tostring(rows)) end
         s.done(true, rows)
         return
     end
@@ -167,11 +171,11 @@ frame:SetScript("OnEvent", function(_, event, ...)
     ns.shop.searching = nil
     local ok, res = pcall(BuildResults)
     if not ok then
-        s.done(false, "Lecture des résultats impossible : " .. tostring(res))
+        s.done(false, "Reading the results failed: " .. tostring(res))
         return
     end
     ns.shop.results, ns.shop.term = res, s.term
-    s.done(true, #res .. " résultat(s) pour « " .. s.term .. " »")
+    s.done(true, #res .. " result(s) for \"" .. s.term .. "\"")
     if ns.OnChanged then ns.OnChanged() end
 end)
 pcall(frame.RegisterEvent, frame, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")

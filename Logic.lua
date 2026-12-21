@@ -68,14 +68,14 @@ function ns.LookupPrice(record, itemID, now)
     return it.price, (now or 0) - (it.t or 0), it.commodity, it.partial
 end
 
--- "il y a 2 h" style age, in French, for a number of seconds.
+-- "2 h ago" style age, for a number of seconds.
 function ns.FormatAge(seconds)
     seconds = tonumber(seconds)
-    if not seconds or seconds < 0 then return "date inconnue" end
-    if seconds < 60 then return "il y a moins d'une minute" end
-    if seconds < 3600 then return "il y a " .. math.floor(seconds / 60) .. " min" end
-    if seconds < ns.DAY then return "il y a " .. math.floor(seconds / 3600) .. " h" end
-    return "il y a " .. math.floor(seconds / ns.DAY) .. " j"
+    if not seconds or seconds < 0 then return "unknown date" end
+    if seconds < 60 then return "less than a minute ago" end
+    if seconds < 3600 then return math.floor(seconds / 60) .. " min ago" end
+    if seconds < ns.DAY then return math.floor(seconds / 3600) .. " h ago" end
+    return math.floor(seconds / ns.DAY) .. " d ago"
 end
 
 -- ------------------------------------------------------------ low-price guard
@@ -310,14 +310,14 @@ function ns.ParsePrice(text)
             total = total + tonumber(num) * mult
             used = used + #num + 1
         end
-        if used == 0 or used ~= #s then return nil, "Prix invalide : écrivez par exemple 12g 5s 30c." end
+        if used == 0 or used ~= #s then return nil, "Invalid price: write for example 12g 5s 30c." end
         s = tostring(total)
     end
     local n = tonumber(s)
-    if not n then return nil, "Prix invalide : entrez un nombre de cuivre." end
-    if n ~= math.floor(n) then return nil, "Prix invalide : le prix est un nombre entier de cuivre." end
-    if n < 1 then return nil, "Prix trop bas : au moins 1 cuivre." end
-    if n > ns.MAX_PRICE then return nil, "Prix trop haut pour l'hôtel des ventes." end
+    if not n then return nil, "Invalid price: enter a number of copper." end
+    if n ~= math.floor(n) then return nil, "Invalid price: the price is a whole number of copper." end
+    if n < 1 then return nil, "Price too low: at least 1 copper." end
+    if n > ns.MAX_PRICE then return nil, "Price too high for the auction house." end
     return n
 end
 
@@ -370,9 +370,9 @@ end
 -- shop = { lists = { { name, open, terms = { "..." } } }, recent = { "..." } }
 function ns.ShopAddList(shop, name)
     name = (name or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if name == "" then return nil, "Donnez un nom à la liste." end
+    if name == "" then return nil, "Give the list a name." end
     for _, l in ipairs(shop.lists) do
-        if l.name == name then return nil, "Une liste porte déjà ce nom." end
+        if l.name == name then return nil, "A list already has this name." end
     end
     local list = { name = name, open = true, terms = {} }
     table.insert(shop.lists, list)
@@ -383,7 +383,7 @@ function ns.ShopAddTerm(list, term)
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if term == "" then return false, "Terme vide." end
     for _, t in ipairs(list.terms) do
-        if t:lower() == term:lower() then return false, "Déjà dans la liste." end
+        if t:lower() == term:lower() then return false, "Already in the list." end
     end
     table.insert(list.terms, term)
     return true

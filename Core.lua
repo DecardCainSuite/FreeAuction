@@ -125,6 +125,6 @@ SlashCmdList["FREEAUCTION"] = function(msg)
     elseif cmd == "" then
         ns.Toggle()
     else
-        ns.Print("commandes : /fah (fenêtre), /fah scan, /fah sales, /fah buy, /fah sell, /fah mine, /fah mail, /fah diag (diagnostic).")
+        ns.Print("commands: /fah (window), /fah scan, /fah sales, /fah buy, /fah sell, /fah mine, /fah mail, /fah diag (diagnostics), /fah layout.")
     end
 end

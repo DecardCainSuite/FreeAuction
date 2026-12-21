@@ -13,9 +13,6 @@ function print(...)
     for i = 1, select("#", ...) do parts[i] = tostring((select(i, ...))) end
     table.insert(FAKE.printed, table.concat(parts, " "))
 end
-function GetItemInfoInstant(link)
-    return tonumber(tostring(link):match("item:(%d+)"))
-end
 function hooksecurefunc(tbl, name, hook)
     local orig = tbl[name]
     tbl[name] = function(...)
@@ -72,6 +69,7 @@ function FAKE.fire(event, ...)
 end
 
 C_Item = {
+    GetItemInfoInstant = function(link) return tonumber(tostring(link):match("item:(%d+)")) end,
     GetItemLink = function(loc) return loc.link end,
     GetItemInfo = function(link) return "Item " .. (tostring(link):match("item:(%d+)") or tostring(link)), link end,
 }
@@ -94,3 +92,51 @@ C_AuctionHouse = {
 }
 FAKE.auctionInfo = {}
 FAKE.commodityRows = {}
+
+-- Strict part: only calls that Auctionator (Forever) makes. Anything else is nil here, as in the game,
+-- so a call to a name outside this list fails the test with "attempt to call a nil value".
+FAKE.calls = {}
+local function Count(name, fn) return function(...) FAKE.calls[name] = (FAKE.calls[name] or 0) + 1; return fn(...) end end
+
+-- bags: slot 1 of bag 0 holds FAKE.bagItem (nil = empty)
+FAKE.bagItem = nil
+FAKE.owned = {}
+FAKE.cancelFails = nil
+Enum.ItemCommodityStatus = { Item = 1, Commodity = 2 }
+Enum.AuctionHouseSortOrder = Enum.AuctionHouseSortOrder or { Name = 0, Price = 1 }
+C_Container = {
+    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
+    GetContainerItemLink = function(bag, slot)
+        if bag == 0 and slot == 1 and FAKE.bagItem then return FAKE.bagItem.link end
+        return nil
+    end,
+    GetContainerItemInfo = function(bag, slot)
+        if bag == 0 and slot == 1 and FAKE.bagItem then return { stackCount = FAKE.bagItem.count, isBound = false } end
+        return nil
+    end,
+}
+ItemLocation = {
+    CreateFromBagAndSlot = function(self, bag, slot)
+        local loc = { bag = bag, slot = slot }
+        function loc:IsValid() return FAKE.bagItem ~= nil end
+        return loc
+    end,
+}
+C_AuctionHouse.SendSearchQuery = Count("SendSearchQuery", function(key, sorts, split) FAKE.calls.lastSearchKey = key end)
+C_AuctionHouse.GetNumItemSearchResults = function() return 0 end
+C_AuctionHouse.GetItemCommodityStatus = function(loc)
+    if FAKE.bagItem and FAKE.bagItem.commodity then return Enum.ItemCommodityStatus.Commodity end
+    return Enum.ItemCommodityStatus.Item
+end
+C_AuctionHouse.QueryOwnedAuctions = Count("QueryOwnedAuctions", function(sorts) FAKE.calls.ownedSorts = sorts end)
+C_AuctionHouse.GetNumOwnedAuctions = function() return #FAKE.owned end
+C_AuctionHouse.GetOwnedAuctionInfo = function(i) return FAKE.owned[i] end
+C_AuctionHouse.CancelAuction = Count("CancelAuction", function(id)
+    if FAKE.cancelFails then error(FAKE.cancelFails, 0) end
+end)
+C_AuctionHouse.PostItem = Count("PostItem", function(loc, hours, qty, bid, buyout)
+    FAKE.calls.postedBuyout = buyout
+    return true
+end)
+C_AuctionHouse.PostCommodity = Count("PostCommodity", function(loc, hours, qty, unit) return true end)
+C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = key.itemID == 100 } end

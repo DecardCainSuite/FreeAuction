@@ -26,10 +26,10 @@ local function Status(text) ns.scanStatus = text; if ns.OnChanged then ns.OnChan
 local function Progress()
     local n = #scan.list
     if not scan.prevCount or scan.prevCount == 0 then
-        return ("Scan en cours : %d objets lus, page %d (pas de scan complet précédent, donc pas d'estimation)"):format(n, scan.pages)
+        return ("Scanning: %d items read, page %d (no previous complete scan, so no estimate)"):format(n, scan.pages)
     end
     local pct = n >= scan.prevCount and 90 or math.floor(10 + 80 * n / scan.prevCount)
-    return ("Scan en cours : %d objets lus, page %d, environ %d %% (estimation d'après le scan précédent, %d objets)"):format(n, scan.pages, pct, scan.prevCount)
+    return ("Scanning: %d items read, page %d, about %d %% (estimate from the previous scan, %d items)"):format(n, scan.pages, pct, scan.prevCount)
 end
 
 -- commodity or not, from the item key (false when the game cannot tell)
@@ -65,8 +65,8 @@ local function Finish(partial, reason)
     local result, noPrice = ns.BuildPriceRecord(entries, now, partial)
     ns.SetRealmRecord(s.realm, ns.MergePriceRecord(ns.RealmRecord(s.realm), result))
 
-    local msg = ("Scan %s : %d objets avec prix, %d sans prix, %d pages."):format(
-        partial and "partiel" or "terminé", result.count, noPrice, s.pages)
+    local msg = ("Scan %s: %d items with a price, %d without, %d pages."):format(
+        partial and "partial" or "complete", result.count, noPrice, s.pages)
     if reason then msg = msg .. " (" .. reason .. ")" end
     Status(msg)
     ns.Print(msg)
@@ -74,7 +74,7 @@ end
 
 local function RequestNext()
     if not scan then return end
-    if scan.pages >= MAX_PAGES then return Finish(true, "limite de pages atteinte") end
+    if scan.pages >= MAX_PAGES then return Finish(true, "page limit reached") end
     if not C_AuctionHouse.IsThrottledMessageSystemReady() then
         -- the game will say when it is ready again (AUCTION_HOUSE_THROTTLED_SYSTEM_READY)
         return
@@ -96,7 +96,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     if not scan then return end
     if event == "AUCTION_HOUSE_CLOSED" then
         ns.ahOpen = false
-        return Finish(true, "hôtel des ventes fermé")
+        return Finish(true, "auction house closed")
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
         scan.list = C_AuctionHouse.GetBrowseResults() or {}
         scan.pages = math.max(scan.pages, 1)
@@ -108,9 +108,9 @@ frame:SetScript("OnEvent", function(_, event, ...)
         Status(Progress())
         AfterPage()
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
-        Finish(true, "la requête a échoué")
+        Finish(true, "the query failed")
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
-        Finish(true, "requête refusée par le jeu")
+        Finish(true, "query refused by the game")
     elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
         if scan.waiting == false then RequestNext() end
     end
@@ -118,14 +118,14 @@ end)
 
 -- Starts a scan. Returns true when the query was sent.
 function ns.StartScan()
-    if scan then ns.Print("un scan est déjà en cours."); return false end
-    if not ns.ahOpen then ns.Print("ouvre l'hôtel des ventes pour lancer un scan."); return false end
+    if scan then ns.Print("a scan is already running."); return false end
+    if not ns.ahOpen then ns.Print("open the auction house to start a scan."); return false end
     if not (C_AuctionHouse and C_AuctionHouse.SendBrowseQuery) then
-        ns.Print("l'API de l'hôtel des ventes n'est pas disponible sur ce client.")
+        ns.Print("the auction house API is not available on this client.")
         return false
     end
     if not C_AuctionHouse.IsThrottledMessageSystemReady() then
-        ns.Print("l'hôtel des ventes est occupé, réessaie dans un instant.")
+        ns.Print("the auction house is busy, try again in a moment.")
         return false
     end
 
@@ -134,19 +134,19 @@ function ns.StartScan()
              prevCount = previous and previous.scanAt and previous.count or nil }
     ns.scanning = true
     SetEvents(true)
-    Status("Scan en cours...")
+    Status("Scanning...")
     C_AuctionHouse.SendBrowseQuery({ searchString = "", sorts = {}, filters = {}, itemClassFilters = {} })
 
     -- a scan that the game never answers must not stay open forever
     local id = scan
     C_Timer.After(WATCHDOG, function()
-        if scan == id then Finish(true, "pas de réponse du jeu") end
+        if scan == id then Finish(true, "no answer from the game") end
     end)
     return true
 end
 
 function ns.StopScan()
-    Finish(true, "arrêté")
+    Finish(true, "stopped")
 end
 
 -- The auction house window is open: scans are allowed.

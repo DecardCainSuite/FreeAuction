@@ -82,9 +82,9 @@ function API.BagItems()
             local link = C_Container.GetContainerItemLink(bag, slot)
             if link then
                 local info = C_Container.GetContainerItemInfo(bag, slot) or {}
-                local itemID = select(1, GetItemInfoInstant(link))
+                local itemID = select(1, C_Item.GetItemInfoInstant(link))
                 local row = { bag = bag, slot = slot, itemID = itemID, link = link,
-                              name = NameFromLink(link) or ("Objet " .. tostring(itemID)),
+                              name = NameFromLink(link) or ("Item " .. tostring(itemID)),
                               count = info.stackCount or 1, bound = info.isBound and true or false }
                 if not row.bound and API.Has("GetItemCommodityStatus") and ItemLocation then
                     local ok, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
@@ -115,56 +115,56 @@ end
 
 -- Deposit the game asks for this posting. Returns the copper amount, or nil and the reason.
 function API.Deposit(bag, slot, commodity, hours, qty)
-    if not ItemLocation then return nil, "API d'emplacement absente." end
+    if not ItemLocation then return nil, "ItemLocation is not available on this client." end
     local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
-    if not loc:IsValid() then return nil, "L'objet n'est plus dans le sac." end
+    if not loc:IsValid() then return nil, "The item is no longer in the bag." end
     local ok, value
     if commodity then
-        if not API.Has("CalculateCommodityDeposit") then return nil, "CalculateCommodityDeposit absent sur ce client." end
+        if not API.Has("CalculateCommodityDeposit") then return nil, "CalculateCommodityDeposit is not available on this client." end
         ok, value = Try(function() return C_AuctionHouse.CalculateCommodityDeposit(C_Item.GetItemID(loc), hours, qty) end)
     else
-        if not API.Has("CalculateItemDeposit") then return nil, "CalculateItemDeposit absent sur ce client." end
+        if not API.Has("CalculateItemDeposit") then return nil, "CalculateItemDeposit is not available on this client." end
         ok, value = Try(C_AuctionHouse.CalculateItemDeposit, loc, hours, qty)
     end
-    if not ok then return nil, "Calcul du dépôt refusé par le jeu : " .. tostring(value) end
+    if not ok then return nil, "Deposit calculation refused by the game: " .. tostring(value) end
     return tonumber(value)
 end
 
 -- Posts from the bag slot. Only the game's answer (AUCTION_HOUSE_AUCTION_CREATED) says it worked:
--- the caller waits for it. Returns true, or false and the reason in French.
+-- the caller waits for it. Returns true, or false and the reason.
 -- Price and quantity are sent exactly as given: nothing is rounded or changed here.
 function API.Post(bag, slot, commodity, hours, qty, price)
-    if not ns.ValidDuration(hours) then return false, "Durée refusée : " .. tostring(hours) .. " h." end
-    if not price or price < 1 or price ~= math.floor(price) then return false, "Prix refusé avant envoi." end
-    if not qty or qty < 1 or qty ~= math.floor(qty) then return false, "Quantité refusée avant envoi." end
-    if not ItemLocation then return false, "API d'emplacement absente." end
+    if not ns.ValidDuration(hours) then return false, "Duration refused: " .. tostring(hours) .. " h." end
+    if not price or price < 1 or price ~= math.floor(price) then return false, "Price refused before sending." end
+    if not qty or qty < 1 or qty ~= math.floor(qty) then return false, "Quantity refused before sending." end
+    if not ItemLocation then return false, "ItemLocation is not available on this client." end
     local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
-    if not loc:IsValid() then return false, "L'objet n'est plus dans le sac." end
+    if not loc:IsValid() then return false, "The item is no longer in the bag." end
     local ok, err
     if commodity then
-        if not API.Has("PostCommodity") then return false, "PostCommodity absent sur ce client." end
+        if not API.Has("PostCommodity") then return false, "PostCommodity is not available on this client." end
         ok, err = Try(C_AuctionHouse.PostCommodity, loc, hours, qty, price)
     else
-        if not API.Has("PostItem") then return false, "PostItem absent sur ce client." end
+        if not API.Has("PostItem") then return false, "PostItem is not available on this client." end
         -- bid nil, buyout = price: the same shape TSM sends when it posts with a buyout only
         ok, err = Try(C_AuctionHouse.PostItem, loc, hours, qty, nil, price)
     end
-    if not ok then return false, "Le jeu a refusé la mise en vente : " .. tostring(err) end
+    if not ok then return false, "The game refused the posting: " .. tostring(err) end
     return true
 end
 
 -- ------------------------------------------------------------ my auctions
 
+-- One sort only, the call Auctionator makes on Forever (Source_ModernAH/Tabs/DataProviders/Cancelling.lua).
 local OWNER_SORTS = {
-    { sortOrder = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Name or 0, reverseSort = false },
-    { sortOrder = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 1, reverseSort = false },
+    { sortOrder = 1, reverseSort = false },
 }
 
 -- Asks the game for my auctions. The answer comes as OWNED_AUCTIONS_UPDATED.
 function API.QueryOwned()
-    if not API.Has("QueryOwnedAuctions") then return false, "QueryOwnedAuctions absent sur ce client." end
+    if not API.Has("QueryOwnedAuctions") then return false, "QueryOwnedAuctions is not available on this client." end
     local ok, err = Try(C_AuctionHouse.QueryOwnedAuctions, OWNER_SORTS)
-    if not ok then return false, "Lecture de mes annonces refusée : " .. tostring(err) end
+    if not ok then return false, "Reading my auctions refused: " .. tostring(err) end
     return true
 end
 
@@ -178,7 +178,7 @@ function API.OwnedList()
         if info and info.auctionID and info.itemKey and info.itemKey.itemID then
             local itemID = info.itemKey.itemID
             out[#out + 1] = { auctionID = info.auctionID, itemID = itemID,
-                              name = (C_Item and C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(itemID))) or ("Objet " .. itemID),
+                              name = (C_Item and C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(itemID))) or ("Item " .. itemID),
                               quantity = info.quantity or 1, buyout = info.buyoutAmount, bid = info.bidAmount,
                               timeLeft = info.timeLeftSeconds, status = info.status }
         end
@@ -189,9 +189,9 @@ end
 -- Cancels one of my auctions. The answer comes as AUCTION_CANCELED with the same id.
 -- The item then goes back to the mailbox, never to the bags.
 function API.Cancel(auctionID)
-    if not API.Has("CancelAuction") then return false, "CancelAuction absent sur ce client." end
+    if not API.Has("CancelAuction") then return false, "CancelAuction is not available on this client." end
     local ok, err = Try(C_AuctionHouse.CancelAuction, auctionID)
-    if not ok then return false, "Annulation refusée par le jeu : " .. tostring(err) end
+    if not ok then return false, "Cancel refused by the game: " .. tostring(err) end
     return true
 end
 
@@ -199,36 +199,36 @@ end
 
 -- Text search through the browse query, the one the scan already uses. Answer: BROWSE_RESULTS_UPDATED.
 function API.Search(text)
-    if not API.Has("SendBrowseQuery") then return false, "SendBrowseQuery absent sur ce client." end
+    if not API.Has("SendBrowseQuery") then return false, "SendBrowseQuery is not available on this client." end
     local ok, err = Try(C_AuctionHouse.SendBrowseQuery, { searchString = text or "", sorts = {}, filters = {}, itemClassFilters = {} })
-    if not ok then return false, "Recherche refusée par le jeu : " .. tostring(err) end
+    if not ok then return false, "Search refused by the game: " .. tostring(err) end
     return true
 end
 
 -- Lists the single auctions of an item (equipment), cheapest first: the call Auctionator and TSM use.
 -- The answer comes as ITEM_SEARCH_RESULTS_UPDATED with the item key.
 function API.SearchItem(itemKey)
-    if not API.Has("SendSearchQuery") then return false, "SendSearchQuery absent sur ce client." end
+    if not API.Has("SendSearchQuery") then return false, "SendSearchQuery is not available on this client." end
     local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
     local ok, err = Try(C_AuctionHouse.SendSearchQuery, itemKey, sorts, false)
-    if not ok then return false, "Recherche d'annonces refusée par le jeu : " .. tostring(err) end
+    if not ok then return false, "Listing search refused by the game: " .. tostring(err) end
     return true
 end
 
 -- Buys one single auction (equipment) at its buyout price: the call Auctionator uses (PlaceBid).
 function API.PlaceBid(auctionID, price)
-    if not API.Has("PlaceBid") then return false, "PlaceBid absent sur ce client." end
+    if not API.Has("PlaceBid") then return false, "PlaceBid is not available on this client." end
     local ok, err = Try(C_AuctionHouse.PlaceBid, auctionID, price)
-    if not ok then return false, "Achat refusé par le jeu : " .. tostring(err) end
+    if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
     return true
 end
 
 -- Buys commodity units: the game then shows its own confirmation, which the player clicks.
 -- The purchase is recorded by the existing hook on ConfirmCommoditiesPurchase.
 function API.BuyCommodity(itemID, quantity)
-    if not API.Has("StartCommoditiesPurchase") then return false, "StartCommoditiesPurchase absent sur ce client." end
+    if not API.Has("StartCommoditiesPurchase") then return false, "StartCommoditiesPurchase is not available on this client." end
     local ok, err = Try(C_AuctionHouse.StartCommoditiesPurchase, itemID, quantity)
-    if not ok then return false, "Achat refusé par le jeu : " .. tostring(err) end
+    if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
     return true
 end
 
@@ -238,22 +238,22 @@ end
 function API.Diagnose(db, say)
     say("diagnostic Free Auction 0.2")
     local missing = API.Missing()
-    say("appels absents du client : " .. (#missing == 0 and "aucun" or table.concat(missing, ", ")))
-    say("hôtel des ventes ouvert : " .. tostring(ns.ahOpen and true or false))
-    say("file du jeu prête : " .. tostring(not API.Throttled()))
+    say("calls missing from the client: " .. (#missing == 0 and "none" or table.concat(missing, ", ")))
+    say("auction house open: " .. tostring(ns.ahOpen and true or false))
+    say("game queue ready: " .. tostring(not API.Throttled()))
     local bags = API.BagItems()
     local com, eq = 0, 0
     for _, r in ipairs(bags) do if r.commodity then com = com + 1 elseif r.commodity == false then eq = eq + 1 end end
-    say(("sac : %d objets postables (%d commodités, %d objets, %d statut inconnu)"):format(#bags, com, eq, #bags - com - eq))
+    say(("bags: %d postable items (%d commodities, %d equipment, %d unknown status)"):format(#bags, com, eq, #bags - com - eq))
     local state = ns.CharState()
-    say(("mes annonces suivies : %d · boîte aux lettres : %d · ventes : %d"):format(
+    say(("tracked auctions: %d · mailbox: %d · sales: %d"):format(
         #(state.owned or {}), #(state.returns or {}), #(state.sales or {})))
-    say("dernières actions :")
+    say("last actions:")
     local acts = db.actions or {}
     for i = math.max(1, #acts - 9), #acts do
         say("  " .. ns.FormatAge(time() - (acts[i].time or 0)) .. " · " .. acts[i].text)
     end
-    say("dernières erreurs :")
+    say("last errors:")
     local errs = db.errors or {}
     if #errs == 0 then say("  aucune") end
     for i = math.max(1, #errs - 4), #errs do

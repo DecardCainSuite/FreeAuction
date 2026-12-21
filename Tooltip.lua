@@ -8,7 +8,7 @@ local function ItemIDOf(tooltip, data)
         local v = data and data.id
         if type(v) == "number" then return v end
         local _, link = tooltip:GetItem()
-        if link then return tonumber((select(1, GetItemInfoInstant(link)))) end
+        if link then return tonumber((select(1, C_Item.GetItemInfoInstant(link)))) end
         return nil
     end)
     if ok then return id end
@@ -24,9 +24,9 @@ local function AddPriceLines(tooltip, data)
     if not price then return end
 
     tooltip:AddLine(" ")
-    local label = commodity and "Hôtel des ventes (par unité)" or "Hôtel des ventes (le plus bas)"
+    local label = commodity and "Auction house (per unit)" or "Auction house (lowest)"
     tooltip:AddDoubleLine(label, ns.Money(price), 1, 0.54, 0.24, 1, 1, 1)
-    local line = "Scan " .. ns.FormatAge(age)
+    local line = "Scanned " .. ns.FormatAge(age)
     if partial then line = line .. " · partiel" end
     tooltip:AddLine(line, 0.7, 0.71, 0.75)
 end
