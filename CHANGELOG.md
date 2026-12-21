@@ -1,3 +1,10 @@
+## Free Auction 0.2.0 (unreleased)
+
+- **Shopping**: shopping lists and a search of the auction house (filtered, one search at a time). Commodities can be bought from the list after the game's confirmation.
+- **Posting**: the bags list shows what can be sold. The price is prefilled one copper under the lowest scanned price, with quantity and duration (2, 8 or 24 hours). The deposit is shown before posting, and Skip and Post go through the list one item at a time.
+- **My auctions**: reads your current auctions, shows which are undercut, and cancels them. Cancelled items come back through the mailbox, and a Take button brings them into the bags.
+- **Diagnostics**: `/fah diag` prints the state of the auction house calls and the last actions and errors.
+
 ## Free Auction 0.1.0 (unreleased)
 
 - **Scan**: one button scans the auction house while it is open. Nothing scans on its own; the scan reads one page at a time, waits for the game's throttle and stops after 60 pages. A scan the game interrupts keeps the prices it already read.
