@@ -193,3 +193,91 @@ function ns.SalesTotal(sales, since)
     end
     return total, count
 end
+
+-- ------------------------------------------------------------ purchases and won bids
+
+ns.MAX_PURCHASES = 3000      -- purchases kept per character
+ns.MAX_BIDS = 200            -- bids waiting for their outcome, kept per character
+
+-- A bid or a buyout placed on an auction, remembered until the game says it was bought or won.
+-- info = { itemID, name, quantity } read from the auction; amount = the price the player offered.
+function ns.OnBidPlaced(state, auctionID, info, amount, now)
+    if not auctionID or type(info) ~= "table" or not amount or amount <= 0 then return nil end
+    state.bids = state.bids or {}
+    local bid = { auctionID = auctionID, itemID = info.itemID, name = info.name or "?",
+                  quantity = tonumber(info.quantity) or 1, amount = amount, time = now or 0 }
+    state.bids[tostring(auctionID)] = bid
+    -- keep the most recent bids only
+    local count, oldestKey, oldestTime = 0, nil, nil
+    for k, b in pairs(state.bids) do
+        count = count + 1
+        if not oldestTime or (b.time or 0) < oldestTime then oldestKey, oldestTime = k, b.time or 0 end
+    end
+    if count > ns.MAX_BIDS then state.bids[oldestKey] = nil end
+    return bid
+end
+
+local function TakeBid(state, auctionID)
+    if not state.bids or not auctionID then return nil end
+    local key = tostring(auctionID)
+    local bid = state.bids[key]
+    state.bids[key] = nil
+    return bid
+end
+
+local function AddPurchase(state, entry)
+    state.purchases = state.purchases or {}
+    table.insert(state.purchases, entry)
+    while #state.purchases > ns.MAX_PURCHASES do table.remove(state.purchases, 1) end
+    return entry
+end
+
+local function RecordBid(state, bid, kind, now)
+    local qty = bid.quantity or 1
+    local total = bid.amount or 0
+    return AddPurchase(state, { kind = kind, time = now or 0, itemID = bid.itemID, name = bid.name,
+        quantity = qty, total = total, unitPrice = qty > 0 and total / qty or total,
+        auctionID = bid.auctionID, commodity = false, partial = false })
+end
+
+-- The game confirmed the buyout of an auction the player bid on: a purchase.
+function ns.OnItemBought(state, auctionID, now)
+    local bid = TakeBid(state, auctionID)
+    if not bid then return nil end
+    return RecordBid(state, bid, "purchase", now)
+end
+
+-- The player won an auction with the bid placed on it: a won bid.
+function ns.OnBidWon(state, auctionID, now)
+    local bid = TakeBid(state, auctionID)
+    if not bid then return nil end
+    return RecordBid(state, bid, "won", now)
+end
+
+-- Cost of buying `quantity` units of a commodity from its listing (rows sorted by price, as the game
+-- lists them: { unitPrice, quantity, numOwnerItems }). Units the player offers are skipped, as in the
+-- game. Returns the cost of the units found and how many units were found.
+function ns.CommodityCost(rows, quantity)
+    local want = tonumber(quantity) or 0
+    local left, total = want, 0
+    for _, r in ipairs(rows or {}) do
+        if left <= 0 then break end
+        local avail = (tonumber(r.quantity) or 0) - (tonumber(r.numOwnerItems) or 0)
+        local take = math.min(left, avail)
+        if take > 0 then
+            total = total + take * (tonumber(r.unitPrice) or 0)
+            left = left - take
+        end
+    end
+    return total, want - left
+end
+
+-- A commodity purchase the game confirmed. partial = the listing had fewer units than bought,
+-- so the price is only the part that could be read.
+function ns.OnCommodityBought(state, itemID, name, quantity, total, partial, now)
+    local qty = tonumber(quantity) or 1
+    total = total or 0
+    return AddPurchase(state, { kind = "purchase", time = now or 0, itemID = itemID, name = name or "?",
+        quantity = qty, total = total, unitPrice = qty > 0 and total / qty or total,
+        commodity = true, partial = partial and true or false })
+end

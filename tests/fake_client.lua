@@ -26,7 +26,7 @@ function hooksecurefunc(tbl, name, hook)
 end
 
 Enum = {
-    AuctionHouseNotification = { AuctionSold = 1, AuctionExpired = 2 },
+    AuctionHouseNotification = { AuctionSold = 1, AuctionExpired = 2, AuctionWon = 3 },
 }
 
 C_Timer = {
@@ -73,7 +73,7 @@ end
 
 C_Item = {
     GetItemLink = function(loc) return loc.link end,
-    GetItemInfo = function(link) return "Item " .. tostring(link):match("item:(%d+)"), link end,
+    GetItemInfo = function(link) return "Item " .. (tostring(link):match("item:(%d+)") or tostring(link)), link end,
 }
 
 C_AuctionHouse = {
@@ -85,4 +85,12 @@ C_AuctionHouse = {
     GetItemKeyInfo = function(key) return { isCommodity = key.itemID == 100 } end,
     PostItem = function() return true end,
     PostCommodity = function() return true end,
+    -- purchases: auction info by id, commodity listing by item id (FAKE.auctionInfo, FAKE.commodityRows)
+    GetAuctionInfoByID = function(id) return FAKE.auctionInfo[id] end,
+    PlaceBid = function(id, amount) FAKE.bids = (FAKE.bids or 0) + 1; return true end,
+    ConfirmCommoditiesPurchase = function(itemID, qty) return true end,
+    GetNumCommoditySearchResults = function(itemID) return #(FAKE.commodityRows[itemID] or {}) end,
+    GetCommoditySearchResultInfo = function(itemID, i) return FAKE.commodityRows[itemID][i] end,
 }
+FAKE.auctionInfo = {}
+FAKE.commodityRows = {}

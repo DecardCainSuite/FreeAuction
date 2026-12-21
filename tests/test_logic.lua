@@ -148,4 +148,38 @@ eq("totals: all", total, 170)
 eq("totals: count", count, 3)
 eq("totals: since", (ns.SalesTotal(sales, NOW)), 150)
 
+-- ---------------------------------------------------------- purchases and won bids
+local pst = {}
+eq("bid: nothing without info", ns.OnBidPlaced(pst, 1, nil, 100, NOW), nil)
+ns.OnBidPlaced(pst, 7001, { itemID = 100, name = "Bid item", quantity = 2 }, 500, NOW)
+check("bid: stored by auction", pst.bids["7001"] ~= nil)
+eq("bid: won records the bid amount", ns.OnBidWon(pst, 7001, NOW + 30).total, 500)
+eq("bid: won kind", pst.purchases[1].kind, "won")
+eq("bid: won unit price", pst.purchases[1].unitPrice, 250)
+eq("bid: taken once", ns.OnBidWon(pst, 7001, NOW + 40), nil)
+eq("bid: removed after the outcome", pst.bids["7001"], nil)
+
+ns.OnBidPlaced(pst, 7002, { itemID = 101, name = "Buyout", quantity = 1 }, 900, NOW)
+local bought = ns.OnItemBought(pst, 7002, NOW + 60)
+eq("buy: total is the buyout", bought.total, 900)
+eq("buy: kind", bought.kind, "purchase")
+eq("buy: unknown auction ignored", ns.OnItemBought(pst, 9999, NOW), nil)
+eq("buy: two purchases stored", #pst.purchases, 2)
+
+eq("commodity cost: skips own units", (ns.CommodityCost({
+    { unitPrice = 50, quantity = 10, numOwnerItems = 2 },
+    { unitPrice = 60, quantity = 5, numOwnerItems = 0 } }, 10)), 520)
+local cost, got = ns.CommodityCost({ { unitPrice = 50, quantity = 3, numOwnerItems = 0 } }, 5)
+eq("commodity cost: partial cost", cost, 150)
+eq("commodity cost: partial units", got, 3)
+eq("commodity cost: no rows", (ns.CommodityCost(nil, 4)), 0)
+
+local cp = ns.OnCommodityBought(pst, 100, "Stack", 10, 520, false, NOW + 90)
+eq("commodity bought: unit price", cp.unitPrice, 52)
+check("commodity bought: flagged", cp.commodity == true and cp.partial == false)
+
+local dayTotals = ns.DayTotals(pst.purchases, dayOf)
+eq("purchases: totals per day", dayTotals[1].total, 1920)
+eq("purchases: count per day", dayTotals[1].count, 3)
+
 io.write(("test_logic: %d checks\n"):format(passed))
