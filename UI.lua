@@ -7,7 +7,7 @@ local UI = LibStub("LibFreeUI-1.0")
 local C = UI.C
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
-local kit = UI:New({ name = "FreeAuctionWindow", title = "Free Auction", sub = "Auction house: buy, sell, my auctions",
+local kit = UI:New({ name = "FreeAuctionWindow", title = "Free Auction", sub = "Settings and profiles. Buy, sell and my auctions open in the auction house",
                      addon = ADDON, icon = MEDIA .. "icon", circle = MEDIA .. "circle", shadow = MEDIA .. "shadow",
                      w = 980, h = 640 })
 kit.o.tabs = {
@@ -517,7 +517,8 @@ end
 local salesChar = nil            -- nil = all characters, else a "name - realm" key
 local CHART_DAYS = 14
 local chartBars, chartDays, chartVals = {}, {}, {}
-local salesCharBtn
+local salesCharBtn, chartTitle
+local chartKind = "sold"         -- "sold" or "bought": what the chart counts
 
 -- Sales and purchases of the selected character, or of all characters.
 local function ScopeLists()
@@ -549,9 +550,11 @@ local function CycleChar()
 end
 
 local function UpdateChart()
-    local sales = ScopeLists()
+    local sales, purchases = ScopeLists()
+    local list = chartKind == "sold" and sales or purchases
+    chartTitle:SetText(chartKind == "sold" and "SOLD PER DAY, LAST 14 DAYS" or "BOUGHT PER DAY, LAST 14 DAYS")
     local per = {}
-    for _, s in ipairs(sales) do
+    for _, s in ipairs(list) do
         local k = date("%Y-%m-%d", s.time or 0)
         per[k] = (per[k] or 0) + (s.total or 0)
     end
@@ -588,9 +591,12 @@ local function BuildChart(p)
         lbl:SetPoint("TOP", area, "BOTTOMLEFT", (i - 1) * colW + colW / 2, -4)
         chartDays[i] = lbl
     end
-    local title = kit:Text(p, 11, C.muted)
-    title:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -30)
-    title:SetText("SOLD PER DAY, LAST 14 DAYS (SELECTED CHARACTERS)")
+    chartTitle = kit:Text(p, 11, C.muted)
+    chartTitle:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -30)
+    Btn(p, "Show sold / bought", 160, false, 700, -14, function()
+        chartKind = chartKind == "sold" and "bought" or "sold"
+        kit:Refresh()
+    end)
 end
 
 local function Build()
