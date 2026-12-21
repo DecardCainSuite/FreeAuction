@@ -119,4 +119,50 @@ eq("house closed", ns.ahOpen, false)
 
 eq("no error logged by the event handlers", FreeAuctionDB.errors, nil)
 
+-- ---------------------------------------------------------- purchases and won bids
+FAKE.printed = {}
+FAKE.auctionInfo[7001] = { itemKey = { itemID = 100 }, quantity = 1, buyoutAmount = 900 }
+FAKE.auctionInfo[7002] = { itemKey = { itemID = 101 }, quantity = 1, buyoutAmount = 900 }
+C_AuctionHouse.PlaceBid(7001, 500)                -- a bid under the buyout
+eq("bid stored", ns.CharState().bids["7001"].amount, 500)
+FAKE.fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", Enum.AuctionHouseNotification.AuctionWon, nil, 7001)
+local purchases = ns.CharState().purchases
+eq("won bid recorded", #purchases, 1)
+eq("won bid kind", purchases[1].kind, "won")
+eq("won bid price is the bid", purchases[1].total, 500)
+eq("won bid printed", FAKE.printed[#FAKE.printed]:find("Enchère gagnée") ~= nil, true)
+
+C_AuctionHouse.PlaceBid(7002, 900)                -- a buyout
+FAKE.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 7002)
+eq("buyout recorded", #ns.CharState().purchases, 2)
+eq("buyout kind", ns.CharState().purchases[2].kind, "purchase")
+
+C_AuctionHouse.PlaceBid(9999, 10)                 -- unknown auction: nothing read, nothing stored
+eq("unknown bid not stored", ns.CharState().bids["9999"], nil)
+FAKE.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 9999)
+eq("unknown purchase ignored", #ns.CharState().purchases, 2)
+
+FAKE.commodityRows[100] = {
+    { unitPrice = 50, quantity = 10, numOwnerItems = 2 },
+    { unitPrice = 60, quantity = 5, numOwnerItems = 0 } }
+C_AuctionHouse.ConfirmCommoditiesPurchase(100, 10)
+FAKE.fire("COMMODITY_PURCHASE_SUCCEEDED")
+purchases = ns.CharState().purchases
+eq("commodity purchase recorded", #purchases, 3)
+eq("commodity total from the listing", purchases[3].total, 520)
+eq("commodity flagged", purchases[3].commodity, true)
+
+C_AuctionHouse.ConfirmCommoditiesPurchase(100, 1)
+FAKE.fire("COMMODITY_PURCHASE_FAILED")
+FAKE.fire("COMMODITY_PURCHASE_SUCCEEDED")         -- a failed purchase leaves nothing to record
+eq("failed commodity not recorded", #ns.CharState().purchases, 3)
+
+FAKE.commodityRows[100] = { { unitPrice = 50, quantity = 3, numOwnerItems = 0 } }
+C_AuctionHouse.ConfirmCommoditiesPurchase(100, 5)
+FAKE.fire("COMMODITY_PURCHASE_SUCCEEDED")
+eq("partial commodity recorded", ns.CharState().purchases[4].partial, true)
+eq("partial commodity price is the part read", ns.CharState().purchases[4].total, 150)
+
+eq("no error logged by the event handlers", FreeAuctionDB.errors, nil)
+
 io.write(("test_client: %d checks\n"):format(passed))

@@ -56,6 +56,29 @@ local function SalesText()
         lines[#lines + 1] = ("%s   %s x%d   %s"):format(date("%d/%m %H:%M", s.time), s.name, s.quantity, ns.Money(s.total))
         shown = shown + 1
     end
+    -- purchases: buyouts paid and bids won, same totals per day
+    local purchases = state.purchases or {}
+    local pTotal, pCount = ns.SalesTotal(purchases)
+    local pDays = ns.DayTotals(purchases, function(t) return date("%Y-%m-%d", t) end)
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = ("Achats et enchères gagnées : %s en %d (ce personnage)."):format(ns.Money(pTotal), pCount)
+    lines[#lines + 1] = "Par jour"
+    if #pDays == 0 then lines[#lines + 1] = "Aucun achat enregistré." end
+    for i = 1, math.min(#pDays, 30) do
+        local d = pDays[i]
+        lines[#lines + 1] = ("%s   %s   (%d achat%s)"):format(d.day, ns.Money(d.total), d.count, d.count > 1 and "s" or "")
+    end
+    lines[#lines + 1] = ""
+    lines[#lines + 1] = "Derniers achats"
+    shown = 0
+    for i = #purchases, 1, -1 do
+        if shown >= 15 then break end
+        local p = purchases[i]
+        local label = p.commodity and "" or (p.kind == "won" and " (enchère gagnée)" or "")
+        lines[#lines + 1] = ("%s   %s x%d   %s%s%s"):format(date("%d/%m %H:%M", p.time), p.name, p.quantity,
+            ns.Money(p.total), label, p.partial and " (prix partiel)" or "")
+        shown = shown + 1
+    end
     return table.concat(lines, "\n")
 end
 
