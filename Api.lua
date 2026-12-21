@@ -205,6 +205,24 @@ function API.Search(text)
     return true
 end
 
+-- Lists the single auctions of an item (equipment), cheapest first: the call Auctionator and TSM use.
+-- The answer comes as ITEM_SEARCH_RESULTS_UPDATED with the item key.
+function API.SearchItem(itemKey)
+    if not API.Has("SendSearchQuery") then return false, "SendSearchQuery absent sur ce client." end
+    local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
+    local ok, err = Try(C_AuctionHouse.SendSearchQuery, itemKey, sorts, false)
+    if not ok then return false, "Recherche d'annonces refusée par le jeu : " .. tostring(err) end
+    return true
+end
+
+-- Buys one single auction (equipment) at its buyout price: the call Auctionator uses (PlaceBid).
+function API.PlaceBid(auctionID, price)
+    if not API.Has("PlaceBid") then return false, "PlaceBid absent sur ce client." end
+    local ok, err = Try(C_AuctionHouse.PlaceBid, auctionID, price)
+    if not ok then return false, "Achat refusé par le jeu : " .. tostring(err) end
+    return true
+end
+
 -- Buys commodity units: the game then shows its own confirmation, which the player clicks.
 -- The purchase is recorded by the existing hook on ConfirmCommoditiesPurchase.
 function API.BuyCommodity(itemID, quantity)

@@ -121,4 +121,31 @@ eq("log capped", #db.actions, ns.LOG_MAX)
 eq("log keeps newest", db.actions[#db.actions].text, "action " .. (ns.LOG_MAX + 10))
 eq("log time stored", db.actions[#db.actions].time, ns.LOG_MAX + 10)
 
+-- ---------------------------------------------------------- equipment purchase (single auctions)
+FreeAuctionDB = FreeAuctionDB or {}
+local listings = {
+    { auctionID = 501, buyoutAmount = 12000, quantity = 1, containsOwnerItem = false, containsAccountItem = false },
+    { auctionID = 502, buyoutAmount = 15000, quantity = 1, containsOwnerItem = true, containsAccountItem = false },
+}
+local bids = {}
+C_AuctionHouse.GetNumItemSearchResults = function() return #listings end
+C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return listings[i] end
+C_AuctionHouse.PlaceBid = function(id, price) bids[#bids + 1] = { id, price } end
+local key = { itemID = 19019, itemLevel = 0, itemSuffix = 0 }
+local okBuy, msg = nil, nil
+ns.BuyListing({ key = key, auctionID = 501, price = 11999 }, function(ok, m) okBuy, msg = ok, m end)
+eq("buy: changed price refused", okBuy, false)
+check("buy: changed price explained", msg ~= nil and msg:find("prix") ~= nil)
+eq("buy: no bid sent on refusal", #bids, 0)
+ns.BuyListing({ key = key, auctionID = 502, price = 15000 }, function(ok, m) okBuy, msg = ok, m end)
+eq("buy: own auction refused", okBuy, false)
+ns.BuyListing({ key = key, auctionID = 999, price = 1 }, function(ok) okBuy = ok end)
+eq("buy: gone auction refused", okBuy, false)
+ns.BuyListing({ key = key, auctionID = 501, price = 12000 }, function(ok, m) okBuy, msg = ok, m end)
+eq("buy: same price sent", okBuy, true)
+eq("buy: bid auction id", bids[1] and bids[1][1], 501)
+eq("buy: bid price", bids[1] and bids[1][2], 12000)
+ns.BuyListing(nil, function(ok) okBuy = ok end)
+eq("buy: no pick refused", okBuy, false)
+
 print(("test_v02: %d checks"):format(passed))
