@@ -256,40 +256,138 @@ local function BuildBuy(p)
 end
 
 -- ------------------------------------------------------------ SELL
+-- As Auctionator: the bag items by category, as icons. A click chooses one; its competing price is
+-- searched at once and the price is filled in one copper under the lowest. Then duration, quantity,
+-- deposit and Post, or Post and Skip down the posting list.
+local ICON_FALLBACK = "Interface\\Icons\\INV_Misc_QuestionMark"
+local CELL, CELL_GAP, GRID_COLS = 40, 6, 10
+local sellPanel = {}
+local sellPage, sellEmpty
+local sellCells, sellHeads = {}, {}   -- pooled icon buttons and category labels
 
-local sellTable, sellPanel = nil, {}
-local sellDraftRow = nil
+-- The lowest price of an item among the last browse results (rows without a price left out).
+local function CompetingPrice(itemID)
+    local low
+    for _, r in ipairs(ns.shop and ns.shop.results or {}) do
+        if r.itemID == itemID and (r.price or 0) > 0 and (not low or r.price < low) then low = r.price end
+    end
+    return low
+end
+local function LowPrice(itemID)
+    return CompetingPrice(itemID) or ns.LookupPrice(ns.RealmRecord(), itemID, time())
+end
 
-local function Drafts() return ns.drafts end
-
-local function RenderSell()
-    local bag = ns.API.BagItems()
-    -- one row per item (the first stack of each item)
-    local seen, rows = {}, {}
-    local queued = {}
-    local qid = ns.QueueCurrent()
-    for _, r in ipairs(bag) do
+-- The bag items that can be sold: one row per item. Bound items are left out; ignored items stay, dimmed.
+local function SellItems()
+    local seen, out = {}, {}
+    for _, r in ipairs(ns.API.BagItems()) do
         if not seen[r.itemID] and not r.bound then
             seen[r.itemID] = r
-            local ref = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
-            local status = r.commodity == nil and "unknown" or (ns.shopIgnore and ns.shopIgnore[r.itemID]) and "ignored" or "to post"
-            rows[#rows + 1] = { cells = { r.name, tostring(r.count), ref and ns.Money(ref) or "no scan", status },
-                                color = { nil, nil, nil, status == "ignored" and C.muted or (status == "to post" and C.accent or C.dim) },
-                                a1 = { label = "Choose", fn = function() sellRowSel = r.itemID; kit:Refresh() end },
-                                a2 = { label = status == "ignored" and "Include" or "Ignore", fn = function()
-                                    ns.shopIgnore = ns.shopIgnore or {}
-                                    ns.shopIgnore[r.itemID] = not ns.shopIgnore[r.itemID] or nil
-                                    kit:Refresh() end } }
+            out[#out + 1] = r
         end
     end
-    sellTable:Set(rows, "Nothing to sell: no tradable item in your bags, or the bags are not scanned yet.")
-    -- draft of the selected item
+    return out
+end
+
+-- Category and icon of an item, from the client's item info (a fallback when the client has no answer).
+local function CategoryOf(r)
+    local ok, _, itemType, _, _, icon = pcall(C_Item.GetItemInfoInstant, r.link)
+    if not ok then return "Other", ICON_FALLBACK end
+    return itemType or "Other", icon or ICON_FALLBACK
+end
+
+-- Reuses the pooled widgets: make(i) creates the i-th one the first time it is needed.
+local function Pooled(pool, i, make)
+    local w = pool[i]
+    if not w then w = make(); pool[i] = w end
+    return w
+end
+
+local SelectItem
+local function NewCell(page)
+    local b = CreateFrame("Button", nil, page)
+    b:SetSize(CELL, CELL)
+    b.icon = b:CreateTexture(nil, "ARTWORK")
+    b.icon:SetAllPoints(b)
+    b:SetScript("OnClick", function(self) SelectItem(self.itemID) end)
+    return b
+end
+
+-- Chooses an item: its competing price is searched at once; the price is filled in when the answer comes.
+function SelectItem(itemID)
+    sellRowSel = itemID
+    sellPriceBox.forItem = nil
+    local row
+    for _, r in ipairs(SellItems()) do if r.itemID == itemID then row = r break end end
+    if not row then return kit:Refresh() end
+    ns.SearchFor(row.name, function(ok, msg)
+        if itemID ~= sellRowSel then return end
+        local low = CompetingPrice(itemID)
+        if ok and low then
+            ns.GetDraft(row).price = ns.Undercut(low)
+            sellStatus:SetText("Competing price: " .. ns.Money(low) .. ". Price filled in one copper under it.")
+        else
+            sellStatus:SetText(ok and "No competing listing found: set the price yourself." or tostring(msg))
+        end
+        sellPriceBox.forItem = nil     -- refill the boxes from the draft
+        kit:Refresh()
+    end)
+    kit:Refresh()
+end
+
+local function RenderSell()
+    local items = SellItems()
+    sellEmpty:SetText(#items == 0 and "Nothing to sell: no item in your bags, or the bags are not scanned yet." or "")
+
+    -- group by category, categories in alphabetical order; a cell is drawn only when it fits in the page
+    local cats, byCat = {}, {}
+    for _, r in ipairs(items) do
+        local cat, icon = CategoryOf(r)
+        r.icon = icon
+        if not byCat[cat] then byCat[cat] = {}; cats[#cats + 1] = cat end
+        table.insert(byCat[cat], r)
+    end
+    table.sort(cats)
+    local H = sellPage:GetHeight()
+    local y, ci, hi = -58, 0, 0
+    for _, cat in ipairs(cats) do
+        hi = hi + 1
+        local head = Pooled(sellHeads, hi, function() return kit:Text(sellPage, 11, C.accent) end)
+        head:ClearAllPoints()
+        head:SetPoint("TOPLEFT", sellPage, "TOPLEFT", 18, y)
+        head:SetText(string.upper(cat))
+        head:Show()
+        local top = y - 22
+        for i, r in ipairs(byCat[cat]) do
+            local rowN, colN = math.floor((i - 1) / GRID_COLS), (i - 1) % GRID_COLS
+            local yy = top - rowN * (CELL + CELL_GAP)
+            if yy - CELL >= -H + 8 then
+                ci = ci + 1
+                local cell = Pooled(sellCells, ci, function() return NewCell(sellPage) end)
+                cell.itemID = r.itemID
+                cell.icon:SetTexture(r.icon)
+                cell:SetAlpha(ns.shopIgnore and ns.shopIgnore[r.itemID] and 0.4 or 1)
+                cell:ClearAllPoints()
+                cell:SetPoint("TOPLEFT", sellPage, "TOPLEFT", 18 + colN * (CELL + CELL_GAP), yy)
+                cell:Show()
+            end
+        end
+        y = top - (math.floor((#byCat[cat] - 1) / GRID_COLS) + 1) * (CELL + CELL_GAP) - 10
+    end
+    for i = ci + 1, #sellCells do sellCells[i]:Hide() end
+    for i = hi + 1, #sellHeads do sellHeads[i]:Hide() end
+
+    -- the draft of the chosen item, on the right
+    local seen = {}
+    for _, r in ipairs(items) do seen[r.itemID] = r end
     local row = sellRowSel and seen[sellRowSel]
     for _, p in pairs(sellPanel) do if p.SetShown then p:SetShown(row ~= nil) end end
-    if not row then sellStatus:SetText("Choose an item from the bags."); return end
+    if not row then sellStatus:SetText(#items > 0 and "Choose an item from the bags." or ""); return end
     local d = ns.GetDraft(row)
+    local low = LowPrice(row.itemID)
     sellPanel.name:SetText(row.name .. (row.commodity and "  (commodity, posted per unit)" or "  (single item)"))
-    sellPanel.ref:SetText("Lowest scanned price: " .. (ns.LookupPrice(ns.RealmRecord(), row.itemID, time()) and ns.Money(ns.LookupPrice(ns.RealmRecord(), row.itemID, time())) or "none, scan first"))
+    sellPanel.ref:SetText("Lowest price: " .. (low and ns.Money(low) or "none yet, use Search price"))
+    sellPanel.ignore.label:SetText(ns.shopIgnore and ns.shopIgnore[row.itemID] and "Include item" or "Ignore item")
     -- the boxes are filled when another item is chosen; while it stays chosen, what the player typed is kept
     if sellPriceBox.forItem ~= sellRowSel then
         sellPriceBox:SetText(d.price and ns.PriceInput(d.price) or "")
@@ -312,7 +410,7 @@ local function RenderSell()
         sellPanel.deposit:SetText("Deposit: enter a price to read it.")
         sellPanel.warn:SetText("")
     end
-    local lowest = ns.LookupPrice(ns.RealmRecord(), row.itemID, time())
+    local lowest = LowPrice(row.itemID)
     if price and lowest then
         local pos, pct = ns.PositionOf(price, lowest)
         sellPanel.pos:SetText(pos == "best" and "You would be the lowest price." or pos == "under" and ("Someone is lower: you would be " .. string.format("%.0f", pct) .. " % above.") or "")
@@ -336,6 +434,7 @@ local function ReadDraft(row)
 end
 
 local function BuildSell(p)
+    sellPage = p
     Btn(p, "Post the list", 140, true, 18, -14, function()
         local ids = {}
         local seen = {}
@@ -351,24 +450,28 @@ local function BuildSell(p)
     sellStatus = kit:Text(p, 12, C.dim)
     sellStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 176, -22)
     sellStatus:SetWidth(700)
-    sellTable = Table(p, { { label = "Item", w = 220 }, { label = "Bag", w = 50, right = true }, { label = "Scanned", w = 140, right = true }, { label = "Status", w = 120 } }, 18, -58, 110, 24)
+    sellEmpty = kit:Text(p, 12, C.dim)
+    sellEmpty:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -58)
+    sellEmpty:SetWidth(460)
 
     local x = 560
     sellPanel.name = Label(p, "", x, -58, 14, C.text)
     sellPanel.ref = Label(p, "", x, -80, 12, C.dim)
     Label(p, "Price (12g 5s 30c, or copper)", x, -110, 12, C.dim)
     sellPriceBox = Input(p, 150, x, -128)
+    sellPanel.search = Btn(p, "Search price", 150, false, x + 160, -128, function()
+        local row
+        for _, r in ipairs(SellItems()) do if r.itemID == sellRowSel then row = r break end end
+        if row then SelectItem(row.itemID) end
+    end)
     sellPanel.undercut = Btn(p, "1 c under the lowest", 150, false, x, -158, function()
-        local low = nil
-        for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then low = ns.LookupPrice(ns.RealmRecord(), r.itemID, time()) break end end
+        local low = LowPrice(sellRowSel)
         if low then sellPriceBox:SetText(ns.PriceInput(ns.Undercut(low))) sellPriceBox.userEdit = true end
         kit:Refresh()
     end)
     sellPanel.lowest = Btn(p, "At the lowest", 150, false, x + 160, -158, function()
-        for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then
-            local low = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
-            if low then sellPriceBox:SetText(ns.PriceInput(low)) sellPriceBox.userEdit = true end
-            break end end
+        local low = LowPrice(sellRowSel)
+        if low then sellPriceBox:SetText(ns.PriceInput(low)) sellPriceBox.userEdit = true end
         kit:Refresh()
     end)
     Label(p, "Quantity (one stack)", x, -194, 12, C.dim)
@@ -386,7 +489,7 @@ local function BuildSell(p)
     sellPanel.stop = Btn(p, "Stop list", 110, false, x + 120, -424, function() ns.QueueStop(); kit:Refresh() end)
     sellPanel.post = Btn(p, "Post", 140, true, x + 240, -424, function()
         local row
-        for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then row = r break end end
+        for _, r in ipairs(SellItems()) do if r.itemID == sellRowSel then row = r break end end
         if not row then sellStatus:SetText("Choose an item first.") return end
         local d = ReadDraft(row)
         d.qty = row.commodity and (tonumber(sellQtyBox:GetText()) or 0) or 1
@@ -398,13 +501,19 @@ local function BuildSell(p)
         end)
         kit:Refresh()
     end)
+    sellPanel.ignore = Btn(p, "Ignore item", 150, false, x, -460, function()
+        if not sellRowSel then return end
+        ns.shopIgnore = ns.shopIgnore or {}
+        ns.shopIgnore[sellRowSel] = not ns.shopIgnore[sellRowSel] or nil
+        kit:Refresh()
+    end)
     -- the panel stays hidden until an item is chosen
     for _, f in pairs(sellPanel) do if f.SetShown then f:SetShown(false) end end
 end
 
 -- Sets the duration of the selected item's draft (2, 8 or 24 hours).
 function ns.DraftSetHours(h)
-    for _, r in ipairs(ns.API.BagItems()) do
+    for _, r in ipairs(SellItems()) do
         if r.itemID == sellRowSel then ns.GetDraft(r).hours = h return end
     end
 end
