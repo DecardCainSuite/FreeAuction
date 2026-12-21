@@ -37,6 +37,19 @@ ns.AHSelect("sell")
 truthy("panel shown after selecting the tab", panel:IsShown())
 truthy("sell page inside the panel", FAKEUI.InPanel(ns.GetPages().sell, panel))
 
+-- Regression: the pages render from the auction house tab even when the standalone window was never
+-- shown (LibFreeUI's Kit:Refresh only ran the renderers while its own frame was visible, so the Sell
+-- page stayed empty). The empty-state text of the Sell table is set only by RenderSell.
+local function HasText(f, needle)
+    if f.text and f.text:find(needle, 1, true) then return true end
+    for _, c in ipairs({ f:GetChildren() }) do if HasText(c, needle) then return true end end
+    for _, r in ipairs({ f:GetRegions() }) do if HasText(r, needle) then return true end end
+    return false
+end
+truthy("standalone window is not shown", not (ns.kit.frame and ns.kit.frame:IsShown()))
+ns.AHSelect("sell")
+truthy("sell page renders from the auction house tab", HasText(ns.GetPages().sell, "Nothing to sell"))
+
 -- every page is inside the panel, at its real size
 for _, key in ipairs({ "buy", "sell", "mine", "mail", "sales", "scan" }) do
     ns.AHSelect(key)

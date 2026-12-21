@@ -126,8 +126,8 @@ end
 function M:SetSize(w, h) self.w, self.h = w, h; self.cachedRect = nil end
 function M:SetWidth(w) self.w = w; self.cachedRect = nil end
 function M:SetHeight(h) self.h = h; self.cachedRect = nil end
-function M:GetWidth() return self.w or 0 end
-function M:GetHeight() return self.h or 0 end
+function M:GetWidth() local r = Rect(self); return r.r - r.l end
+function M:GetHeight() local r = Rect(self); return r.t - r.b end
 function M:GetLeft() return Rect(self).l end
 function M:GetTop() return Rect(self).t end
 -- Show and Hide fire OnShow / OnHide when the state changes, as the game does
