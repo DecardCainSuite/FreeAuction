@@ -27,6 +27,8 @@ local sellRowSel = nil
 
 -- A table of rows with fixed columns and up to two action buttons at the right of each row.
 -- cols = { { label, w, right } }. Set(rows): rows = { { cells = {...}, a1 = {label, fn, enabled}, a2 = {...} } }
+local GAP = 12   -- space between two columns, so that headers and values never touch
+
 local function Table(parent, cols, left, top, actW, rowH, maxRows)
     local T = { rows = {} }
     rowH = rowH or 24
@@ -35,12 +37,17 @@ local function Table(parent, cols, left, top, actW, rowH, maxRows)
         local fs = kit:Text(parent, 11, C.muted)
         fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, top)
         fs:SetWidth(c.w)
+        fs:SetWordWrap(false)
         fs:SetText(string.upper(c.label))
         if c.right then fs:SetJustifyH("RIGHT") end
-        x = x + c.w
+        x = x + c.w + GAP
     end
-    local width = x - left
+    local width = x - GAP - left
     local headerY = top - 18
+    -- shown when the table is empty: says why
+    T.empty = kit:Text(parent, 12, C.dim)
+    T.empty:SetPoint("TOPLEFT", parent, "TOPLEFT", left, headerY - 4)
+    T.empty:SetWidth(width + actW)
     local function Make(i)
         local f = CreateFrame("Frame", nil, parent)
         f:SetSize(width + actW, rowH)
@@ -51,9 +58,10 @@ local function Table(parent, cols, left, top, actW, rowH, maxRows)
             local fs = kit:Text(f, 13, C.text)
             fs:SetPoint("LEFT", f, "LEFT", cx, 0)
             fs:SetWidth(c.w - 8)
+            fs:SetWordWrap(false)
             if c.right then fs:SetJustifyH("RIGHT") end
             f.cells[j] = fs
-            cx = cx + c.w
+            cx = cx + c.w + GAP
         end
         f.b2 = kit:Button(f, "", math.floor(actW / 2) - 4, false, function() end)
         f.b2:SetPoint("RIGHT", f, "RIGHT", 0, 0)
@@ -61,8 +69,9 @@ local function Table(parent, cols, left, top, actW, rowH, maxRows)
         f.b1:SetPoint("RIGHT", f.b2, "LEFT", -6, 0)
         return f
     end
-    function T:Set(rows)
+    function T:Set(rows, emptyMsg)
         rows = rows or {}
+        self.empty:SetText(#rows == 0 and (emptyMsg or "") or "")
         local shown = math.min(#rows, maxRows)
         for i = 1, maxRows do
             local r = self.rows[i]
@@ -152,7 +161,7 @@ local function RenderBuy()
             end
         end
     end
-    buyLists:Set(rows)
+    buyLists:Set(rows, "Create a list above, then add search terms to it.")
     -- results of the last search, or the single auctions of the picked item
     local res = {}
     if inListings then
@@ -188,7 +197,7 @@ local function RenderBuy()
         end
         res[#res + 1] = { cells = { r.name, tostring(r.qty), ns.Money(r.price), r.commodity and "per unit" or "per auction" }, a1 = a }
     end
-    buyTable:Set(res)
+    buyTable:Set(res, "Search a term, or open a list and press Search.")
     buyStatus:SetText(ns.shop.term and (#(ns.shop.results or {}) .. " result(s) for \"" .. ns.shop.term .. "\"") or "Search a term or a list.")
 end
 
@@ -213,7 +222,7 @@ local function BuildBuy(p)
 
     -- lists (left)
     Label(p, "SHOPPING LISTS", 18, -74, 11, C.accent)
-    buyLists = Table(p, { { label = "List", w = 250 } }, 18, -94, 170, 24, 14)
+    buyLists = Table(p, { { label = "List", w = 170 } }, 18, -94, 120, 24, 14)
     newListBox = Input(p, 160, 18, -94 - 14 * 24 - 40, "")
     Btn(p, "New list", 90, false, 186, -94 - 14 * 24 - 40, function()
         local l, why = ns.ShopAddList(ns.Shop(), newListBox:GetText())
@@ -223,8 +232,8 @@ local function BuildBuy(p)
     end)
 
     -- results (right)
-    Label(p, "RESULTS", 320, -74, 11, C.accent)
-    buyTable = Table(p, { { label = "Item", w = 260 }, { label = "Qty", w = 60, right = true }, { label = "Price", w = 170, right = true }, { label = "  Basis", w = 110 } }, 320, -94, 150, 24, 16)
+    Label(p, "RESULTS", 330, -74, 11, C.accent)
+    buyTable = Table(p, { { label = "Item", w = 200 }, { label = "Qty", w = 50, right = true }, { label = "Price", w = 140, right = true }, { label = "Basis", w = 90 } }, 330, -94, 120, 24, 16)
     buyBackBtn = Btn(p, "Back to results", 140, false, 320, -520, function()
         buyView, buyPending = "results", nil
         kit:Refresh()
@@ -270,7 +279,7 @@ local function RenderSell()
                                     kit:Refresh() end } }
         end
     end
-    sellTable:Set(rows)
+    sellTable:Set(rows, "Nothing to sell: no tradable item in your bags, or the bags are not scanned yet.")
     -- draft of the selected item
     local row = sellRowSel and seen[sellRowSel]
     for _, p in pairs(sellPanel) do if p.SetShown then p:SetShown(row ~= nil) end end
@@ -280,7 +289,7 @@ local function RenderSell()
     sellPanel.ref:SetText("Lowest scanned price: " .. (ns.LookupPrice(ns.RealmRecord(), row.itemID, time()) and ns.Money(ns.LookupPrice(ns.RealmRecord(), row.itemID, time())) or "none, scan first"))
     -- the boxes are filled when another item is chosen; while it stays chosen, what the player typed is kept
     if sellPriceBox.forItem ~= sellRowSel then
-        sellPriceBox:SetText(d.price and tostring(d.price) or "")
+        sellPriceBox:SetText(d.price and ns.PriceInput(d.price) or "")
         sellQtyBox:SetText(tostring(d.qty or 1))
         sellPriceBox.forItem = sellRowSel
     end
@@ -339,23 +348,23 @@ local function BuildSell(p)
     sellStatus = kit:Text(p, 12, C.dim)
     sellStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 176, -22)
     sellStatus:SetWidth(700)
-    sellTable = Table(p, { { label = "Item", w = 230 }, { label = "Bag", w = 50, right = true }, { label = "Scanned", w = 150, right = true }, { label = "Status", w = 110 } }, 18, -58, 150, 24, 12)
+    sellTable = Table(p, { { label = "Item", w = 220 }, { label = "Bag", w = 50, right = true }, { label = "Scanned", w = 140, right = true }, { label = "Status", w = 120 } }, 18, -58, 110, 24, 12)
 
     local x = 560
     sellPanel.name = Label(p, "", x, -58, 14, C.text)
     sellPanel.ref = Label(p, "", x, -80, 12, C.dim)
-    Label(p, "Price (copper)", x, -110, 12, C.dim)
+    Label(p, "Price (12g 5s 30c, or copper)", x, -110, 12, C.dim)
     sellPriceBox = Input(p, 150, x, -128)
     sellPanel.undercut = Btn(p, "1 c under the lowest", 150, false, x, -158, function()
         local low = nil
         for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then low = ns.LookupPrice(ns.RealmRecord(), r.itemID, time()) break end end
-        if low then sellPriceBox:SetText(tostring(ns.Undercut(low))) sellPriceBox.userEdit = true end
+        if low then sellPriceBox:SetText(ns.PriceInput(ns.Undercut(low))) sellPriceBox.userEdit = true end
         kit:Refresh()
     end)
     sellPanel.lowest = Btn(p, "At the lowest", 150, false, x + 160, -158, function()
         for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then
             local low = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
-            if low then sellPriceBox:SetText(tostring(low)) sellPriceBox.userEdit = true end
+            if low then sellPriceBox:SetText(ns.PriceInput(low)) sellPriceBox.userEdit = true end
             break end end
         kit:Refresh()
     end)
@@ -420,7 +429,7 @@ local function RenderMine()
                                     ns.CancelOwned(a.auctionID, function(ok, msg) mineStatus:SetText(msg); kit:Refresh() end) end } }
         end
     end
-    mineTable:Set(rows)
+    mineTable:Set(rows, "No auction of yours is read yet. Press Read my auctions.")
     local under = 0
     for _, a in ipairs(owned) do
         local pos = ns.PositionOf((a.buyout or a.bid or 0) / math.max(1, a.quantity or 1), ns.LookupPrice(ns.RealmRecord(), a.itemID, now))
@@ -441,7 +450,7 @@ local function BuildMine(p)
     mineStatus = kit:Text(p, 12, C.dim)
     mineStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -46)
     mineStatus:SetWidth(900)
-    mineTable = Table(p, { { label = "Item", w = 250 }, { label = "Qty", w = 60, right = true }, { label = "My price (unit)", w = 170, right = true },
+    mineTable = Table(p, { { label = "Item", w = 230 }, { label = "Qty", w = 50, right = true }, { label = "My price (unit)", w = 150, right = true },
                            { label = "Position", w = 180 }, { label = "Left", w = 90, right = true } }, 18, -80, 150, 24, 16)
     kit:Hint(p, "Cancelling sends the item to the mailbox. It is not put back in the bags: take it from the mailbox, then post it again from Sell.", 18, -540, 880)
 end
@@ -459,7 +468,7 @@ local function RenderMail()
                                 ns.ClaimReturn(r.key, function(ok, msg) mailStatus:SetText(msg); kit:Refresh() end) end },
                             a2 = { label = "Forget", fn = function() ns.ForgetReturn(r.key); kit:Refresh() end } }
     end
-    mailTable:Set(rows)
+    mailTable:Set(rows, "The mailbox has no returned item.")
     mailStatus:SetText(#(state.returns or {}) > 0 and "Open the auction house mailbox to take items. Forget removes an item you took by hand."
                        or "Nothing in the mailbox: cancelled and expired auctions appear here.")
 end
@@ -468,7 +477,7 @@ local function BuildMail(p)
     mailStatus = kit:Text(p, 12, C.dim)
     mailStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -14)
     mailStatus:SetWidth(900)
-    mailTable = Table(p, { { label = "Item", w = 300 }, { label = "Qty", w = 70, right = true }, { label = "Reason", w = 200 } }, 18, -50, 170, 24, 16)
+    mailTable = Table(p, { { label = "Item", w = 300 }, { label = "Qty", w = 70, right = true }, { label = "Reason", w = 200 } }, 18, -50, 120, 24, 16)
     kit:Hint(p, "Taking an item is a click in the mailbox, with the mailbox open. The game then puts it in the bags, ready to post.", 18, -540, 880)
 end
 
@@ -680,7 +689,8 @@ kit.o.tabShown = function(key)
     return (ns.AHIsOpen and ns.AHIsOpen()) and true or false
 end
 
-ns.OnChanged = function() if kit.frame and kit.frame:IsShown() then kit:Refresh() end end
+-- Any change refreshes the pages: they live in the standalone window or in the auction house tab.
+ns.OnChanged = function() if kit.frame then kit:Refresh() end end
 ns.OnProfileChanged = function() kit:Refresh() end
 
 local inHub = kit:RegisterHub("FreeAuction", DoBuild, function(show)

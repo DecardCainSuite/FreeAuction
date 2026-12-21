@@ -148,4 +148,15 @@ eq("buy: bid price", bids[1] and bids[1][2], 12000)
 ns.BuyListing(nil, function(ok) okBuy = ok end)
 eq("buy: no pick refused", okBuy, false)
 
+-- ---------------------------------------------------------- gold, silver, copper
+eq("gsc: all parts", ns.ParsePrice("12g5s30c"), 120530)
+eq("gsc: spaces and order", ns.ParsePrice("30c 1g"), 10030)
+eq("gsc: gold only", ns.ParsePrice("1g"), 10000)
+eq("gsc: copper still accepted", ns.ParsePrice("150"), 150)
+check("gsc: bad unit refused", ns.ParsePrice("5x") == nil)
+check("gsc: mixed garbage refused", ns.ParsePrice("1g abc") == nil)
+eq("gsc: display", ns.PriceInput(120530), "12g 5s 30c")
+eq("gsc: display gold only", ns.PriceInput(10000), "1g")
+eq("gsc: display zero", ns.PriceInput(0), "0c")
+
 print(("test_v02: %d checks"):format(passed))

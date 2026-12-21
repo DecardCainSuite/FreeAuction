@@ -116,6 +116,9 @@ SlashCmdList["FREEAUCTION"] = function(msg)
         ns.Open("sales")
     elseif cmd == "buy" or cmd == "sell" or cmd == "mine" or cmd == "mail" then
         ns.Open(cmd)
+    elseif cmd == "layout" then
+        -- in the auction house tab: lists what sticks out of the panel
+        ns.AHLayoutCheck(function(line) print("Free Auction: " .. line) end)
     elseif cmd == "diag" then
         -- one paste gives everything needed to read a failure: calls, state, last actions and errors
         ns.API.Diagnose(ns.Store(), function(line) print("Free Auction: " .. line) end)

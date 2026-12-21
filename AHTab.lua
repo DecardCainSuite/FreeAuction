@@ -6,10 +6,16 @@
 
 local ADDON, ns = ...
 
+-- Options and Profiles are in FreeHub, not here.
 local TABS = {
     { "buy", "Buy" }, { "sell", "Sell" }, { "mine", "My auctions" }, { "mail", "Mailbox" },
-    { "sales", "Sales" }, { "scan", "Scan" }, { "options", "Options" }, { "profiles", "Profiles" },
+    { "sales", "Sales" }, { "scan", "Scan" },
 }
+
+-- The pages were drawn for a 980 x 640 window. The stage holds them at that size (plus the tab bar)
+-- and scales it down to fit the auction house panel, so nothing leaves the panel.
+local STAGE_W, PAGE_W, PAGE_H, BAR_H = 980, 980, 640, 34
+local stage
 
 local ah            -- AuctionHouseFrame
 local tab           -- our tab button
@@ -66,13 +72,27 @@ local function ShowPage(key)
     if ns.OnChanged then ns.OnChanged() end
 end
 
+-- Scales the stage so that it fits the panel (never above 100 %).
+local function Fit()
+    if not (panel and stage) then return end
+    local w, h = panel:GetWidth(), panel:GetHeight()
+    if not w or not h or w <= 0 or h <= 0 then return end
+    local s = math.min(w / (STAGE_W + 0), h / (PAGE_H + BAR_H), 1)
+    stage:SetScale(s)
+end
+
 local function Build()
     if panel or not ah then return end
     panel = CreateFrame("Frame", "FreeAuctionAHPanel", ah)
     panel:SetPoint("TOPLEFT", ah, "TOPLEFT", 8, -64)
     panel:SetPoint("BOTTOMRIGHT", ah, "BOTTOMRIGHT", -8, 44)
     panel:SetFrameLevel(ah:GetFrameLevel() + 5)
+    panel:SetClipsChildren(true)
+    panel:SetScript("OnSizeChanged", Fit)
     panel:Hide()
+    stage = CreateFrame("Frame", nil, panel)
+    stage:SetSize(STAGE_W, PAGE_H + BAR_H)
+    stage:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
     panel:SetScript("OnHide", function()
         GivePages()
         if tab and PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end
@@ -82,10 +102,9 @@ local function Build()
     bg:SetAllPoints()
     bg:SetColorTexture(0.07, 0.074, 0.085, 0.97)
 
-    local bar = CreateFrame("Frame", nil, panel)
-    bar:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-    bar:SetHeight(28)
+    local bar = CreateFrame("Frame", nil, stage)
+    bar:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, 0)
+    bar:SetSize(STAGE_W, 28)
     local x = 0
     for _, t in ipairs(TABS) do
         local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -97,9 +116,9 @@ local function Build()
         x = x + 116
     end
 
-    content = CreateFrame("Frame", nil, panel)
-    content:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -6)
-    content:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+    content = CreateFrame("Frame", nil, stage)
+    content:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -BAR_H)
+    content:SetSize(PAGE_W, PAGE_H)
 
     -- Our tab, after the last game tab (the game's own tabs are at the bottom of the window).
     local last = ah.Tabs and ah.Tabs[#ah.Tabs]
@@ -134,9 +153,47 @@ function ns.AHSelect(key)
     PanelTemplates_SelectTab(tab)
     if ah.SetTitle then ah:SetTitle("Free Auction") end
     TakePages()
+    Fit()
     panel:Show()
     ShowPage(key or current)
     return true
+end
+
+-- Checks, in game, that nothing shown in the auction house tab leaves the panel. Prints the offenders.
+-- Returns the number of offenders.
+function ns.AHLayoutCheck(say)
+    say = say or print
+    if not panel then say("onglet non construit : ouvrez l'hôtel des ventes puis l'onglet Free Auction.") return 0 end
+    if not panel:IsShown() then say("onglet non affiché : sélectionnez Free Auction dans l'hôtel des ventes.") return 0 end
+    local L, R, B, T = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
+    if not (L and R and B and T) then say("taille du panneau inconnue.") return 0 end
+    local bad = {}
+    local function outside(obj, label)
+        local l, r, b, t = obj:GetLeft(), obj:GetRight(), obj:GetBottom(), obj:GetTop()
+        if l and r and b and t and (l < L - 1 or r > R + 1 or b < B - 1 or t > T + 1) then
+            bad[#bad + 1] = label
+        end
+    end
+    local function walk(f)
+        for _, child in ipairs({ f:GetChildren() }) do
+            if child:IsShown() then
+                outside(child, child:GetName() or child:GetObjectType())
+                walk(child)
+            end
+        end
+        for _, reg in ipairs({ f:GetRegions() }) do
+            if reg:IsShown() and reg.GetText then
+                local text = reg:GetText()
+                if text and text ~= "" then outside(reg, "« " .. text:sub(1, 30) .. " »") end
+            end
+        end
+    end
+    for _, page in pairs(Pages()) do
+        if page:IsShown() then walk(page) end
+    end
+    say(("contrôle de la mise en page : %d élément(s) hors du panneau"):format(#bad))
+    for i = 1, math.min(#bad, 15) do say("  hors : " .. bad[i]) end
+    return #bad
 end
 
 -- True while the auction house window is open (set by Scan.lua on AUCTION_HOUSE_SHOW).
