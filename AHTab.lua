@@ -56,6 +56,7 @@ end
 
 local function ShowPage(key)
     current = key
+    if ns.kit then ns.kit.activeTab = key end   -- so the window's own refresh shows this page only
     for k, page in pairs(Pages()) do
         if k == key then page:Show() else page:Hide() end
     end

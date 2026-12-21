@@ -131,8 +131,14 @@ end
 local buyTable, buyListsFrame, buyLists
 local listRows = {}
 
+-- Equipment: "listings" shows the single auctions of the picked item; a listing is picked, then confirmed.
+local buyView, buyPending, buyConfirmBtn, buyBackBtn = "results", nil, nil, nil
+
 local function RenderBuy()
     local shop = ns.Shop()
+    local inListings = buyView == "listings"
+    if buyConfirmBtn then buyConfirmBtn:SetShown(inListings) end
+    if buyBackBtn then buyBackBtn:SetShown(inListings) end
     -- lists: folder rows and term rows, one table for the whole column
     local rows = {}
     for li, l in ipairs(shop.lists) do
@@ -147,8 +153,22 @@ local function RenderBuy()
         end
     end
     buyLists:Set(rows)
-    -- results of the last search
+    -- results of the last search, or the single auctions of the picked item
     local res = {}
+    if inListings then
+        for _, l in ipairs(ns.shop.listings or {}) do
+            local a = { label = "Select", enabled = not l.mine, fn = function()
+                buyPending = { key = ns.shop.listingKey, auctionID = l.auctionID, price = l.price }
+                buyStatus:SetText("Confirm to buy this auction for " .. ns.Money(l.price) .. ".")
+                kit:Refresh()
+            end }
+            if l.mine then a = { label = "Yours", enabled = false, fn = function() end } end
+            res[#res + 1] = { cells = { ns.shop.listingName or "Listing", tostring(l.qty), ns.Money(l.price), "per auction" }, a1 = a }
+        end
+        buyTable:Set(res)
+        buyStatus:SetText(buyPending and buyStatus:GetText() or ("Listings for " .. (ns.shop.listingName or "this item") .. ": pick one, then confirm."))
+        return
+    end
     for _, r in ipairs(ns.shop.results or {}) do
         local a = nil
         if r.commodity then
@@ -156,7 +176,15 @@ local function RenderBuy()
                 local q = tonumber(buyQtyBox:GetText()) or 1
                 ns.BuyCommodityUnits(r.itemID, q, function(ok, msg) buyStatus:SetText(msg); kit:Refresh() end) end }
         else
-            a = { label = "In game", enabled = false, fn = function() end }
+            a = { label = "Listings", fn = function()
+                ns.ListingsFor(r.key, function(ok, rows)
+                    if not ok then buyStatus:SetText(rows); kit:Refresh(); return end
+                    ns.shop.listings, ns.shop.listingKey, ns.shop.listingName = rows, r.key, r.name
+                    buyView, buyPending = "listings", nil
+                    if #rows == 0 then buyStatus:SetText("No single auction for " .. r.name .. " right now.") end
+                    kit:Refresh()
+                end)
+            end }
         end
         res[#res + 1] = { cells = { r.name, tostring(r.qty), ns.Money(r.price), r.commodity and "per unit" or "per auction" }, a1 = a }
     end
@@ -197,7 +225,22 @@ local function BuildBuy(p)
     -- results (right)
     Label(p, "RESULTS", 320, -74, 11, C.accent)
     buyTable = Table(p, { { label = "Item", w = 260 }, { label = "Qty", w = 60, right = true }, { label = "Price", w = 170, right = true }, { label = "  Basis", w = 110 } }, 320, -94, 150, 24, 16)
-    pages.buy.note = kit:Hint(p, "A purchase starts a game confirmation, which the player accepts. Equipment is not bought from this page yet: the purchase flow for single listings is not built in this version.", 320, -520, 640)
+    buyBackBtn = Btn(p, "Back to results", 140, false, 320, -520, function()
+        buyView, buyPending = "results", nil
+        kit:Refresh()
+    end)
+    buyConfirmBtn = Btn(p, "Confirm purchase", 160, true, 470, -520, function()
+        if not buyPending then buyStatus:SetText("Select a listing first."); return end
+        local pick = buyPending
+        buyPending = nil
+        ns.BuyListing(pick, function(ok, msg)
+            buyStatus:SetText(msg)
+            if ok then buyView = "results" end
+            kit:Refresh()
+        end)
+    end)
+    buyConfirmBtn:Hide(); buyBackBtn:Hide()
+    pages.buy.note = kit:Hint(p, "Commodities: the game asks for its own confirmation. Equipment: Listings shows the single auctions, you pick one and confirm; the price is read again before buying.", 320, -560, 640)
 end
 
 -- ------------------------------------------------------------ SELL
@@ -448,11 +491,11 @@ function ns.ScanInfoText()
 end
 
 function ns.SalesText()
-    local state = ns.CharState()
-    local lines = {}
+    local sales, purchases = ScopeLists()
+    local lines = { "Characters: " .. (salesChar or "all") .. "   (button above changes it)", "" }
     local function block(title, list, verb)
         local total, count = ns.SalesTotal(list)
-        lines[#lines + 1] = ("%s: %s in %d %s (this character)."):format(title, ns.Money(total), count, verb)
+        lines[#lines + 1] = ("%s: %s in %d %s."):format(title, ns.Money(total), count, verb)
         lines[#lines + 1] = "By day"
         local days = ns.DayTotals(list, function(t) return date("%Y-%m-%d", t) end)
         if #days == 0 then lines[#lines + 1] = "Nothing recorded." end
@@ -462,12 +505,93 @@ function ns.SalesText()
         end
         lines[#lines + 1] = ""
     end
-    block("Sold", state.sales or {}, "sales")
-    block("Bought and won", state.purchases or {}, "purchases")
+    block("Sold", sales, "sales")
+    block("Bought and won", purchases, "purchases")
     return table.concat(lines, "\n")
 end
 
 -- ------------------------------------------------------------ build the window
+
+-- ------------------------------------------------------------ history: character filter and days chart
+
+local salesChar = nil            -- nil = all characters, else a "name - realm" key
+local CHART_DAYS = 14
+local chartBars, chartDays, chartVals = {}, {}, {}
+local salesCharBtn
+
+-- Sales and purchases of the selected character, or of all characters.
+local function ScopeLists()
+    local db = ns.Store()
+    local sales, purchases = {}, {}
+    local function add(c)
+        for _, s in ipairs(c.sales or {}) do sales[#sales + 1] = s end
+        for _, s in ipairs(c.purchases or {}) do purchases[#purchases + 1] = s end
+    end
+    if salesChar then
+        if db.chars[salesChar] then add(db.chars[salesChar]) end
+    else
+        for _, c in pairs(db.chars) do add(c) end
+    end
+    return sales, purchases
+end
+
+-- Cycles the filter: all characters, then each character in name order.
+local function CycleChar()
+    local keys = {}
+    for k in pairs(ns.Store().chars) do keys[#keys + 1] = k end
+    table.sort(keys)
+    if #keys == 0 then salesChar = nil return end
+    if salesChar == nil then salesChar = keys[1] return end
+    for i, k in ipairs(keys) do
+        if k == salesChar then salesChar = keys[i + 1]; return end
+    end
+    salesChar = nil
+end
+
+local function UpdateChart()
+    local sales = ScopeLists()
+    local per = {}
+    for _, s in ipairs(sales) do
+        local k = date("%Y-%m-%d", s.time or 0)
+        per[k] = (per[k] or 0) + (s.total or 0)
+    end
+    local now, maxv = time(), 0
+    for i = 1, CHART_DAYS do
+        local t = now - (CHART_DAYS - i) * 86400
+        local v = per[date("%Y-%m-%d", t)] or 0
+        chartVals[i] = v
+        if v > maxv then maxv = v end
+        chartDays[i]:SetText(date("%d/%m", t))
+    end
+    for i = 1, CHART_DAYS do
+        local h = maxv > 0 and math.max(1, chartVals[i] / maxv * 200) or 1
+        chartBars[i]:SetHeight(h)
+    end
+end
+
+local function BuildChart(p)
+    local area = CreateFrame("Frame", nil, p)
+    area:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -54)
+    area:SetSize(480, 250)
+    local bg = area:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(0.098, 0.104, 0.118, 1)
+    local colW = 480 / CHART_DAYS
+    for i = 1, CHART_DAYS do
+        local bar = area:CreateTexture(nil, "ARTWORK")
+        bar:SetColorTexture(1, 0.54, 0.24, 0.9)
+        bar:SetWidth(colW - 10)
+        bar:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", (i - 1) * colW + 5, 24)
+        bar:SetHeight(1)
+        chartBars[i] = bar
+        local lbl = kit:Text(area, 10, C.dim)
+        lbl:SetPoint("TOP", area, "BOTTOMLEFT", (i - 1) * colW + colW / 2, -4)
+        chartDays[i] = lbl
+    end
+    local title = kit:Text(p, 11, C.muted)
+    title:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -30)
+    title:SetText("SOLD PER DAY, LAST 14 DAYS (SELECTED CHARACTERS)")
+end
 
 local function Build()
     pages = kit:Build()
@@ -478,14 +602,19 @@ local function Build()
     BuildMine(pages.mine)
     BuildMail(pages.mail)
 
-    -- Sales (text, as before)
+    -- Sales: text on the left, days chart on the right, one character or all
     local p = pages.sales
+    salesCharBtn = Btn(p, "Character: change", 200, false, PAD, -14, function()
+        CycleChar(); kit:Refresh()
+    end)
     local sales = kit:Text(p, 12, C.text)
-    sales:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -14)
-    sales:SetPoint("RIGHT", p, "RIGHT", -PAD, 0)
+    sales:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -54)
+    sales:SetWidth(420)
     sales:SetJustifyV("TOP")
+    sales:SetJustifyH("LEFT")
     sales:SetWordWrap(true)
     salesText = sales
+    BuildChart(p)
 
     -- Scan (unchanged: one button, one scan at a time)
     p = pages.scan
@@ -523,6 +652,7 @@ local function Build()
     kit:OnRefresh(function()
         if scanInfo then scanInfo:SetText(ns.ScanInfoText()) end
         if salesText then salesText:SetText(ns.SalesText()) end
+        if chartBars[1] then UpdateChart() end
         if pages.buy then RenderBuy() end
         if pages.sell then RenderSell() end
         if pages.mine then RenderMine() end
@@ -536,6 +666,13 @@ local function DoBuild() if not kit.frame then Build() end end
 
 -- The pages, for the auction house tab (AHTab.lua), which moves them into the auction house window.
 function ns.GetPages() DoBuild() return pages end
+
+-- Standalone window: Options and Profiles always; the other pages only while the auction house is open
+-- (they are then shown in its tab, see AHTab.lua).
+kit.o.tabShown = function(key)
+    if key == "options" or key == "profiles" then return true end
+    return (ns.AHIsOpen and ns.AHIsOpen()) and true or false
+end
 
 ns.OnChanged = function() if kit.frame and kit.frame:IsShown() then kit:Refresh() end end
 ns.OnProfileChanged = function() kit:Refresh() end
