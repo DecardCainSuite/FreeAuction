@@ -92,7 +92,6 @@ local function Build()
     panel:SetScript("OnSizeChanged", Fit)
     panel:Hide()
     stage = CreateFrame("Frame", nil, panel)
-    stage:SetSize(STAGE_W, PAGE_H + BAR_H)
     stage:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
     panel:SetScript("OnHide", function()
         GivePages()
@@ -105,7 +104,8 @@ local function Build()
 
     local bar = CreateFrame("Frame", nil, stage)
     bar:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, 0)
-    bar:SetSize(STAGE_W, 28)
+    bar:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, 0)
+    bar:SetHeight(28)
     local x = 0
     for _, t in ipairs(TABS) do
         local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -118,8 +118,9 @@ local function Build()
     end
 
     content = CreateFrame("Frame", nil, stage)
+    -- anchored to the panel's edges: the pages take the panel's full width and height below the bar
     content:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -BAR_H)
-    content:SetSize(PAGE_W, PAGE_H)
+    content:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
 
     -- The pages are shown when the panel is shown, and put back when it is hidden.
     panel:HookScript("OnShow", function()
