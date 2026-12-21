@@ -4,7 +4,10 @@
 
 local ADDON, ns = ...
 
-local MAX_PAGES = 60          -- safety cap: a scan never sends more than this many requests
+-- Safety cap on the pages of one scan. Auctionator has no cap and reads until the game says the
+-- results are full; a busy realm can need more than 60 pages, so the cap is high. A scan stopped by
+-- the cap is partial and says so.
+local MAX_PAGES = 500
 local WATCHDOG = 90           -- seconds without an answer before the scan stops (partial)
 local PAGE_DELAY = 0.5        -- pause between two pages
 
@@ -16,6 +19,18 @@ local scan                    -- the running scan, nil when idle
 local frame = CreateFrame("Frame")
 
 local function Status(text) ns.scanStatus = text; if ns.OnChanged then ns.OnChanged() end end
+
+-- Progress text. The game gives no total, so the percentage is an estimate, as Auctionator does it:
+-- 10 % when the request is sent, then up to 90 % by comparing the items read with the last complete
+-- scan of this realm (when there is one).
+local function Progress()
+    local n = #scan.list
+    if not scan.prevCount or scan.prevCount == 0 then
+        return ("Scan en cours : %d objets lus, page %d (pas de scan complet précédent, donc pas d'estimation)"):format(n, scan.pages)
+    end
+    local pct = n >= scan.prevCount and 90 or math.floor(10 + 80 * n / scan.prevCount)
+    return ("Scan en cours : %d objets lus, page %d, environ %d %% (estimation d'après le scan précédent, %d objets)"):format(n, scan.pages, pct, scan.prevCount)
+end
 
 -- commodity or not, from the item key (false when the game cannot tell)
 local function IsCommodity(itemKey)
@@ -66,7 +81,7 @@ local function RequestNext()
     end
     scan.pages = scan.pages + 1
     scan.waiting = true
-    Status(("Scan en cours : %d objets lus, page %d"):format(#scan.list, scan.pages))
+    Status(Progress())
     C_AuctionHouse.RequestMoreBrowseResults()
 end
 
@@ -85,10 +100,12 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED" then
         scan.list = C_AuctionHouse.GetBrowseResults() or {}
         scan.pages = math.max(scan.pages, 1)
+        Status(Progress())
         AfterPage()
     elseif event == "AUCTION_HOUSE_BROWSE_RESULTS_ADDED" then
         local added = ...
         for _, e in ipairs(added or {}) do scan.list[#scan.list + 1] = e end
+        Status(Progress())
         AfterPage()
     elseif event == "AUCTION_HOUSE_BROWSE_FAILURE" then
         Finish(true, "la requête a échoué")
@@ -112,7 +129,9 @@ function ns.StartScan()
         return false
     end
 
-    scan = { realm = ns.RealmName(), list = {}, pages = 1, waiting = true, started = time() }
+    local previous = ns.RealmRecord()
+    scan = { realm = ns.RealmName(), list = {}, pages = 1, waiting = true, started = time(),
+             prevCount = previous and previous.scanAt and previous.count or nil }
     ns.scanning = true
     SetEvents(true)
     Status("Scan en cours...")
