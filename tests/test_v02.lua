@@ -1,0 +1,124 @@
+-- Checks for the v0.2 pure logic (prices, undercut, deposit, shopping lists, returns, log).
+-- Run through tests/run_tests.py (global `ns` is the addon table).
+
+local passed = 0
+local function check(name, cond)
+    if not cond then error("FAIL: " .. name, 0) end
+    passed = passed + 1
+end
+local function eq(name, got, want)
+    if got ~= want then error(("FAIL: %s: got %s, want %s"):format(name, tostring(got), tostring(want)), 0) end
+    passed = passed + 1
+end
+
+-- ---------------------------------------------------------- durations
+check("duration 2 h allowed", ns.ValidDuration(2))
+check("duration 8 h allowed", ns.ValidDuration(8))
+check("duration 24 h allowed", ns.ValidDuration(24))
+check("duration 12 h refused on Forever", not ns.ValidDuration(12))
+check("duration nil refused", not ns.ValidDuration(nil))
+
+-- ---------------------------------------------------------- price typed by the player
+eq("price: plain number", ns.ParsePrice("250"), 250)
+eq("price: spaces are the caller's job, number ok", ns.ParsePrice("1000"), 1000)
+local p, why = ns.ParsePrice("abc")
+eq("price: text refused", p, nil)
+check("price: text reason given", why ~= nil and why:find("nombre") ~= nil)
+p, why = ns.ParsePrice("1.5")
+eq("price: fraction refused", p, nil)
+check("price: fraction reason", why ~= nil)
+p, why = ns.ParsePrice("0")
+eq("price: zero refused", p, nil)
+check("price: zero reason", why ~= nil and why:find("1 cuivre") ~= nil)
+p, why = ns.ParsePrice("99999999999")
+eq("price: above max refused", p, nil)
+check("price: above max reason", why ~= nil)
+eq("price: max accepted", ns.ParsePrice(tostring(ns.MAX_PRICE)), ns.MAX_PRICE)
+eq("price: nil refused", ns.ParsePrice(nil), nil)
+
+-- ---------------------------------------------------------- undercut
+eq("undercut: one copper below", ns.Undercut(500), 499)
+eq("undercut: never below 1", ns.Undercut(2), 1)
+eq("undercut: lowest 1 stays 1", ns.Undercut(1), 1)
+eq("undercut: no price gives nil", ns.Undercut(nil), nil)
+
+-- ---------------------------------------------------------- position against lowest
+local pos, pct = ns.PositionOf(400, 500)
+eq("position: below lowest is best", pos, "best")
+eq("position: below lowest pct 0", pct, 0)
+pos = ns.PositionOf(500, 500)
+eq("position: tie is best", pos, "best")
+pos, pct = ns.PositionOf(550, 500)
+eq("position: above is under", pos, "under")
+eq("position: pct above", pct, 10)
+pos = ns.PositionOf(550, nil)
+eq("position: no scan price unknown", pos, "unknown")
+pos = ns.PositionOf(nil, 500)
+eq("position: no own price unknown", pos, "unknown")
+
+-- ---------------------------------------------------------- draft total, deposit
+eq("total: commodity is unit x quantity", ns.DraftTotal(true, 15, 4), 60)
+eq("total: item is its price", ns.DraftTotal(false, 9000, 1), 9000)
+eq("total: commodity quantity defaults to 1", ns.DraftTotal(true, 15, nil), 15)
+eq("net: 5 % cut", ns.NetProceeds(1000), 950)
+eq("net: floored", ns.NetProceeds(101), 95)
+check("deposit above net is too high", ns.DepositTooHigh(960, 1000))
+check("deposit below net is fine", not ns.DepositTooHigh(900, 1000))
+check("deposit unknown is not flagged", not ns.DepositTooHigh(nil, 1000))
+
+-- ---------------------------------------------------------- shopping lists
+local shop = { lists = {}, recent = {} }
+local list, err = ns.ShopAddList(shop, "  Pierres  ")
+check("list created", list ~= nil and err == nil)
+eq("list name trimmed", list.name, "Pierres")
+eq("list open by default", list.open, true)
+local dup, derr = ns.ShopAddList(shop, "Pierres")
+eq("list duplicate refused", dup, nil)
+check("list duplicate reason", derr ~= nil)
+local empty, eerr = ns.ShopAddList(shop, "   ")
+eq("list empty refused", empty, nil)
+check("list empty reason", eerr ~= nil)
+
+local ok, terr = ns.ShopAddTerm(list, "rough stone")
+check("term added", ok)
+ok, terr = ns.ShopAddTerm(list, "ROUGH STONE")
+check("term duplicate ignored case-insensitively", not ok and terr ~= nil)
+ok, terr = ns.ShopAddTerm(list, "   ")
+check("term empty refused", not ok and terr ~= nil)
+eq("one term kept", #list.terms, 1)
+check("remove term", ns.ShopRemoveTerm(list, 1))
+eq("term removed", #list.terms, 0)
+check("remove missing term refused", not ns.ShopRemoveTerm(list, 3))
+
+ns.ShopRemember(shop, "bandage")
+ns.ShopRemember(shop, "Bandage")
+eq("recent: no duplicate", #shop.recent, 1)
+eq("recent: most recent first", shop.recent[1], "Bandage")
+for i = 1, 12 do ns.ShopRemember(shop, "item" .. i) end
+eq("recent: at most ten", #shop.recent, 10)
+eq("recent: newest kept", shop.recent[1], "item12")
+ns.ShopRemember(shop, "")
+eq("recent: empty ignored", #shop.recent, 10)
+
+-- ---------------------------------------------------------- returns (mailbox)
+local state = {}
+local r = ns.AddReturn(state, { auctionID = 77, itemID = 2589, name = "Lin de lin", quantity = 4, reason = "cancelled", time = 100 })
+check("return has key", r.key ~= nil)
+eq("one return stored", #state.returns, 1)
+local taken = ns.TakeReturn(state, r.key)
+eq("take returns the record", taken and taken.itemID, 2589)
+eq("take removes it", #state.returns, 0)
+eq("take unknown key gives nil", ns.TakeReturn(state, "nope"), nil)
+
+state = {}
+for i = 1, ns.MAX_RETURNS + 5 do ns.AddReturn(state, { auctionID = i, itemID = 1, time = i }) end
+eq("returns capped", #state.returns, ns.MAX_RETURNS)
+
+-- ---------------------------------------------------------- action log
+local db = {}
+for i = 1, ns.LOG_MAX + 10 do ns.LogAction(db, "action " .. i, i) end
+eq("log capped", #db.actions, ns.LOG_MAX)
+eq("log keeps newest", db.actions[#db.actions].text, "action " .. (ns.LOG_MAX + 10))
+eq("log time stored", db.actions[#db.actions].time, ns.LOG_MAX + 10)
+
+print(("test_v02: %d checks"):format(passed))

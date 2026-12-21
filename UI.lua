@@ -1,119 +1,509 @@
--- Free Auction - window: Scan (price scan of the auction house), Sales (totals per day),
--- Options (warning threshold, sound), Profiles. One LibFreeUI window, free-standing or in Free Hub.
+-- Free Auction - window (v0.2): Buy (shopping lists), Sell (posting list with Post and Skip),
+-- My auctions (with undercut check and cancel), Mailbox (returned items), Sales, Scan, Options, Profiles.
+-- One LibFreeUI window, free-standing or in Free Hub. Every action starts from a click here.
 
 local ADDON, ns = ...
 local UI = LibStub("LibFreeUI-1.0")
 local C = UI.C
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
-local kit = UI:New({ name = "FreeAuctionWindow", title = "Free Auction", sub = "Auction house prices and sales",
+local kit = UI:New({ name = "FreeAuctionWindow", title = "Free Auction", sub = "Auction house: buy, sell, my auctions",
                      addon = ADDON, icon = MEDIA .. "icon", circle = MEDIA .. "circle", shadow = MEDIA .. "shadow",
-                     w = 760, h = 560 })
-kit.o.tabs = { { "scan", "Scan" }, { "sales", "Sales" }, { "options", "Options" }, { "profiles", "Profiles" } }
+                     w = 980, h = 640 })
+kit.o.tabs = {
+    { "buy", "Buy" }, { "sell", "Sell" }, { "mine", "My auctions" }, { "mail", "Mailbox" },
+    { "sales", "Sales" }, { "scan", "Scan" }, { "options", "Options" }, { "profiles", "Profiles" },
+}
 ns.kit = kit
 
 local frame
+local pages = {}
 local salesText, scanInfo
+local mineView = "all"
+local buyQtyBox, buyFindBox, newListBox, sellPriceBox, sellQtyBox, mineStatus, sellStatus, buyStatus, mailStatus
+local sellRowSel = nil
 
-local function ScanInfoText()
-    local record = ns.RealmRecord()
-    local open = ns.ahOpen and "ouvert" or "fermé"
-    local head = "Hôtel des ventes : " .. open .. "   ·   Realm : " .. ns.RealmName()
-    if not record then
-        return head .. "\nAucun scan enregistré pour ce royaume."
+-- ------------------------------------------------------------ small table helper
+
+-- A table of rows with fixed columns and up to two action buttons at the right of each row.
+-- cols = { { label, w, right } }. Set(rows): rows = { { cells = {...}, a1 = {label, fn, enabled}, a2 = {...} } }
+local function Table(parent, cols, left, top, actW, rowH, maxRows)
+    local T = { rows = {} }
+    rowH = rowH or 24
+    local x = left
+    for _, c in ipairs(cols) do
+        local fs = kit:Text(parent, 11, C.muted)
+        fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, top)
+        fs:SetWidth(c.w)
+        fs:SetText(string.upper(c.label))
+        if c.right then fs:SetJustifyH("RIGHT") end
+        x = x + c.w
     end
+    local width = x - left
+    local headerY = top - 18
+    local function Make(i)
+        local f = CreateFrame("Frame", nil, parent)
+        f:SetSize(width + actW, rowH)
+        f:SetPoint("TOPLEFT", parent, "TOPLEFT", left, headerY - (i - 1) * rowH - 4)
+        local cx = 0
+        f.cells = {}
+        for j, c in ipairs(cols) do
+            local fs = kit:Text(f, 13, C.text)
+            fs:SetPoint("LEFT", f, "LEFT", cx, 0)
+            fs:SetWidth(c.w - 8)
+            if c.right then fs:SetJustifyH("RIGHT") end
+            f.cells[j] = fs
+            cx = cx + c.w
+        end
+        f.b2 = kit:Button(f, "", math.floor(actW / 2) - 4, false, function() end)
+        f.b2:SetPoint("RIGHT", f, "RIGHT", 0, 0)
+        f.b1 = kit:Button(f, "", math.floor(actW / 2) - 4, false, function() end)
+        f.b1:SetPoint("RIGHT", f.b2, "LEFT", -6, 0)
+        return f
+    end
+    function T:Set(rows)
+        rows = rows or {}
+        local shown = math.min(#rows, maxRows)
+        for i = 1, maxRows do
+            local r = self.rows[i]
+            local d = rows[i]
+            if i <= shown or (i == 1 and #rows == 0) then
+                if not r then r = Make(i); self.rows[i] = r end
+                r:Show()
+                local data = d or { cells = { "" } }
+                for j, fs in ipairs(r.cells) do fs:SetText(data.cells[j] or "") ; if data.color and data.color[j] then fs:SetTextColor(unpack(data.color[j])) else fs:SetTextColor(unpack(C.text)) end end
+                for _, key in ipairs({ "b1", "b2" }) do
+                    local b, a = r[key], data[key == "b1" and "a1" or "a2"]
+                    if a then
+                        b:Show(); b.label:SetText(a.label); b:SetEnabled(a.enabled ~= false)
+                        b:SetScript("OnClick", function() a.fn() end)
+                    else
+                        b:Hide()
+                    end
+                end
+            elseif r then
+                r:Hide()
+            end
+        end
+        if #rows > maxRows then
+            self.more = self.more or kit:Text(parent, 11, C.muted)
+            self.more:SetPoint("TOPLEFT", parent, "TOPLEFT", left, headerY - maxRows * rowH - 10)
+            self.more:SetText(("… %d de plus : affinez la recherche ou la liste."):format(#rows - maxRows))
+        elseif self.more then
+            self.more:SetText("")
+        end
+    end
+    return T
+end
+
+local function Label(parent, text, x, y, size, color)
+    local fs = kit:Text(parent, size or 13, color or C.text)
+    fs:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    fs:SetText(text)
+    return fs
+end
+
+local function Input(parent, width, x, y, text)
+    local eb = kit:InputBox(parent, width, 24)
+    eb:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    if text then eb:SetText(tostring(text)) end
+    return eb
+end
+
+local function Btn(parent, label, width, primary, x, y, fn)
+    local b = kit:Button(parent, label, width, primary, fn)
+    b:SetPoint("TOPLEFT", parent, "TOPLEFT", x, y)
+    return b
+end
+
+local function Rel(hours)
+    if not hours or hours <= 0 then return "expired" end
+    if hours < 1 then return math.floor(hours * 60) .. " min" end
+    return math.floor(hours) .. " h"
+end
+
+-- ------------------------------------------------------------ BUY
+
+local function Lists()
+    return ns.Shop().lists
+end
+
+local buyTable, buyListsFrame, buyLists
+local listRows = {}
+
+local function RenderBuy()
+    local shop = ns.Shop()
+    -- lists: folder rows and term rows, one table for the whole column
+    local rows = {}
+    for li, l in ipairs(shop.lists) do
+        rows[#rows + 1] = { cells = { (l.open and "- " or "+ ") .. l.name .. "  (" .. #l.terms .. ")" }, a1 = {
+            label = l.open and "Hide" or "Open", fn = function() l.open = not l.open; kit:Refresh() end } }
+        if l.open then
+            for ti, t in ipairs(l.terms) do
+                rows[#rows + 1] = { cells = { "    \"" .. t .. "\"" }, a1 = { label = "Search", fn = function()
+                    ns.SearchFor(t, function(ok, msg) buyStatus:SetText(msg); kit:Refresh() end) end },
+                    a2 = { label = "x", fn = function() ns.ShopRemoveTerm(l, ti); kit:Refresh() end } }
+            end
+        end
+    end
+    buyLists:Set(rows)
+    -- results of the last search
+    local res = {}
+    for _, r in ipairs(ns.shop.results or {}) do
+        local a = nil
+        if r.commodity then
+            a = { label = "Buy", fn = function()
+                local q = tonumber(buyQtyBox:GetText()) or 1
+                ns.BuyCommodityUnits(r.itemID, q, function(ok, msg) buyStatus:SetText(msg); kit:Refresh() end) end }
+        else
+            a = { label = "In game", enabled = false, fn = function() end }
+        end
+        res[#res + 1] = { cells = { r.name, tostring(r.qty), ns.Money(r.price), r.commodity and "per unit" or "per auction" }, a1 = a }
+    end
+    buyTable:Set(res)
+    buyStatus:SetText(ns.shop.term and (#(ns.shop.results or {}) .. " result(s) for \"" .. ns.shop.term .. "\"") or "Search a term or a list.")
+end
+
+local function BuildBuy(p)
+    Label(p, "Search", 18, -14, 13, C.dim)
+    buyFindBox = Input(p, 260, 84, -12)
+    Btn(p, "Search", 90, true, 352, -11, function()
+        ns.SearchFor(buyFindBox:GetText(), function(ok, msg) buyStatus:SetText(msg); kit:Refresh() end) end)
+    Btn(p, "Add to list", 110, false, 450, -11, function()
+        local t = buyFindBox:GetText()
+        local l = Lists()[1]
+        if not l then buyStatus:SetText("Create a list first.") return end
+        local ok, why = ns.ShopAddTerm(l, t)
+        buyStatus:SetText(ok and ("Added to " .. l.name) or why)
+        kit:Refresh()
+    end)
+    Label(p, "Quantity", 580, -14, 13, C.dim)
+    buyQtyBox = Input(p, 70, 650, -12, "1")
+    buyStatus = kit:Text(p, 12, C.dim)
+    buyStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -46)
+    buyStatus:SetWidth(900)
+
+    -- lists (left)
+    Label(p, "SHOPPING LISTS", 18, -74, 11, C.accent)
+    buyLists = Table(p, { { label = "List", w = 250 } }, 18, -94, 170, 24, 14)
+    newListBox = Input(p, 160, 18, -94 - 14 * 24 - 40, "")
+    Btn(p, "New list", 90, false, 186, -94 - 14 * 24 - 40, function()
+        local l, why = ns.ShopAddList(ns.Shop(), newListBox:GetText())
+        buyStatus:SetText(l and ("List created: " .. l.name) or why)
+        if l then newListBox:SetText("") end
+        kit:Refresh()
+    end)
+
+    -- results (right)
+    Label(p, "RESULTS", 320, -74, 11, C.accent)
+    buyTable = Table(p, { { label = "Item", w = 260 }, { label = "Qty", w = 60, right = true }, { label = "Price", w = 170, right = true }, { label = "Basis", w = 110 } }, 320, -94, 150, 24, 16)
+    pages.buy.note = kit:Hint(p, "A purchase starts a game confirmation, which the player accepts. Equipment is bought in the auction house window for now (one listing at a time is not wired yet).", 320, -520, 640)
+end
+
+-- ------------------------------------------------------------ SELL
+
+local sellTable, sellPanel = nil, {}
+local sellDraftRow = nil
+
+local function Drafts() return ns.drafts end
+
+local function RenderSell()
+    local bag = ns.API.BagItems()
+    -- one row per item (the first stack of each item)
+    local seen, rows = {}, {}
+    local queued = {}
+    local qid = ns.QueueCurrent()
+    for _, r in ipairs(bag) do
+        if not seen[r.itemID] and not r.bound then
+            seen[r.itemID] = r
+            local ref = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
+            local status = r.commodity == nil and "unknown" or (ns.shopIgnore and ns.shopIgnore[r.itemID]) and "ignored" or "to post"
+            rows[#rows + 1] = { cells = { r.name, tostring(r.count), ref and ns.Money(ref) or "no scan", status },
+                                color = { nil, nil, nil, status == "ignored" and C.muted or (status == "to post" and C.accent or C.dim) },
+                                a1 = { label = "Choose", fn = function() sellRowSel = r.itemID; kit:Refresh() end },
+                                a2 = { label = status == "ignored" and "Include" or "Ignore", fn = function()
+                                    ns.shopIgnore = ns.shopIgnore or {}
+                                    ns.shopIgnore[r.itemID] = not ns.shopIgnore[r.itemID] or nil
+                                    kit:Refresh() end } }
+        end
+    end
+    sellTable:Set(rows)
+    -- draft of the selected item
+    local row = sellRowSel and seen[sellRowSel]
+    for _, p in pairs(sellPanel) do if p.SetShown then p:SetShown(row ~= nil) end end
+    if not row then sellStatus:SetText("Choose an item from the bags."); return end
+    local d = ns.GetDraft(row)
+    sellPanel.name:SetText(row.name .. (row.commodity and "  (commodity, posted per unit)" or "  (single item)"))
+    sellPanel.ref:SetText("Lowest scanned price: " .. (ns.LookupPrice(ns.RealmRecord(), row.itemID, time()) and ns.Money(ns.LookupPrice(ns.RealmRecord(), row.itemID, time())) or "none, scan first"))
+    -- the boxes are filled when another item is chosen; while it stays chosen, what the player typed is kept
+    if sellPriceBox.forItem ~= sellRowSel then
+        sellPriceBox:SetText(d.price and tostring(d.price) or "")
+        sellQtyBox:SetText(tostring(d.qty or 1))
+        sellPriceBox.forItem = sellRowSel
+    end
+    local qty = row.commodity and math.min(tonumber(sellQtyBox:GetText()) or d.qty, row.count) or 1
+    sellQtyBox:SetEnabled(row.commodity == true)
+    sellPanel.hours:SetText(("Duration: %d h"):format(d.hours))
+    local price = tonumber(sellPriceBox:GetText())
+    local total = price and ns.DraftTotal(row.commodity, price, qty) or nil
+    sellPanel.total:SetText("Total of the posting: " .. (total and ns.Money(total) or "enter a price"))
+    -- deposit as the game computes it for these values
+    if price and ns.ValidDuration(d.hours) then
+        local dep, why = ns.API.Deposit(row.bag, row.slot, row.commodity == true, d.hours, qty)
+        sellPanel.deposit:SetText("Deposit (from the game): " .. (dep and ns.Money(dep) or ("unavailable: " .. tostring(why))))
+        local warn = dep and total and ns.DepositTooHigh(dep, total)
+        sellPanel.warn:SetText(warn and "Warning: the deposit is more than the net proceeds of this posting." or "")
+    else
+        sellPanel.deposit:SetText("Deposit: enter a price to read it.")
+        sellPanel.warn:SetText("")
+    end
+    local lowest = ns.LookupPrice(ns.RealmRecord(), row.itemID, time())
+    if price and lowest then
+        local pos, pct = ns.PositionOf(price, lowest)
+        sellPanel.pos:SetText(pos == "best" and "You would be the lowest price." or pos == "under" and ("Someone is lower: you would be " .. string.format("%.0f", pct) .. " % above.") or "")
+    else
+        sellPanel.pos:SetText("")
+    end
+    -- queue controls
+    local cur, pos, n = ns.QueueCurrent()
+    sellPanel.queue:SetText(cur and ("Posting " .. pos .. " / " .. n) or "")
+    sellPanel.skip:SetShown(cur ~= nil)
+    sellPanel.stop:SetShown(cur ~= nil)
+    sellPanel.post.label:SetText(cur and "Post" or "Post this item")
+end
+
+local function ReadDraft(row)
+    local d = ns.GetDraft(row)
+    local price = ns.ParsePrice(sellPriceBox:GetText())
+    d.price = price or d.price
+    d.qty = row.commodity and tonumber(sellQtyBox:GetText()) or 1
+    return d
+end
+
+local function BuildSell(p)
+    Btn(p, "Post the list", 140, true, 18, -14, function()
+        local ids = {}
+        local seen = {}
+        for _, r in ipairs(ns.API.BagItems()) do
+            if not seen[r.itemID] and not r.bound and not (ns.shopIgnore and ns.shopIgnore[r.itemID]) then
+                seen[r.itemID] = true; ids[#ids + 1] = r.itemID
+            end
+        end
+        local ok, why = ns.QueueStart(ids)
+        sellStatus:SetText(ok and "Posting list started: Post or Skip each item." or why)
+        kit:Refresh()
+    end)
+    sellStatus = kit:Text(p, 12, C.dim)
+    sellStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 176, -22)
+    sellStatus:SetWidth(700)
+    sellTable = Table(p, { { label = "Item", w = 230 }, { label = "Bag", w = 50, right = true }, { label = "Scanned", w = 150, right = true }, { label = "Status", w = 110 } }, 18, -58, 150, 24, 12)
+
+    local x = 560
+    sellPanel.name = Label(p, "", x, -58, 14, C.text)
+    sellPanel.ref = Label(p, "", x, -80, 12, C.dim)
+    Label(p, "Price (copper)", x, -110, 12, C.dim)
+    sellPriceBox = Input(p, 150, x, -128)
+    sellPanel.undercut = Btn(p, "1 c under the lowest", 150, false, x, -158, function()
+        local low = nil
+        for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then low = ns.LookupPrice(ns.RealmRecord(), r.itemID, time()) break end end
+        if low then sellPriceBox:SetText(tostring(ns.Undercut(low))) sellPriceBox.userEdit = true end
+        kit:Refresh()
+    end)
+    sellPanel.lowest = Btn(p, "At the lowest", 150, false, x + 160, -158, function()
+        for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then
+            local low = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
+            if low then sellPriceBox:SetText(tostring(low)) sellPriceBox.userEdit = true end
+            break end end
+        kit:Refresh()
+    end)
+    Label(p, "Quantity (one stack)", x, -194, 12, C.dim)
+    sellQtyBox = Input(p, 80, x, -212, "1")
+    Btn(p, "2 h", 56, false, x, -248, function() ns.DraftSetHours(2) kit:Refresh() end)
+    Btn(p, "8 h", 56, false, x + 62, -248, function() ns.DraftSetHours(8) kit:Refresh() end)
+    Btn(p, "24 h", 56, false, x + 124, -248, function() ns.DraftSetHours(24) kit:Refresh() end)
+    sellPanel.hours = Label(p, "", x + 190, -252, 12, C.dim)
+    sellPanel.total = Label(p, "", x, -284, 13, C.text)
+    sellPanel.deposit = Label(p, "", x, -306, 12, C.dim)
+    sellPanel.warn = Label(p, "", x, -328, 12, C.accent)
+    sellPanel.pos = Label(p, "", x, -350, 12, C.dim)
+    sellPanel.queue = Label(p, "", x, -400, 12, C.accent)
+    sellPanel.skip = Btn(p, "Skip", 110, false, x, -424, function() ns.QueueSkip(); kit:Refresh() end)
+    sellPanel.stop = Btn(p, "Stop list", 110, false, x + 120, -424, function() ns.QueueStop(); kit:Refresh() end)
+    sellPanel.post = Btn(p, "Post", 140, true, x + 240, -424, function()
+        local row
+        for _, r in ipairs(ns.API.BagItems()) do if r.itemID == sellRowSel then row = r break end end
+        if not row then sellStatus:SetText("Choose an item first.") return end
+        local d = ReadDraft(row)
+        d.qty = row.commodity and (tonumber(sellQtyBox:GetText()) or 0) or 1
+        local inQueue = ns.QueueCurrent() ~= nil
+        ns.PostDraft(d, function(ok, msg)
+            sellStatus:SetText(msg)
+            if ok and inQueue then ns.QueueAdvance() end
+            kit:Refresh()
+        end)
+        kit:Refresh()
+    end)
+    -- the panel stays hidden until an item is chosen
+    for _, f in pairs(sellPanel) do if f.SetShown then f:SetShown(false) end end
+end
+
+-- Sets the duration of the selected item's draft (2, 8 or 24 hours).
+function ns.DraftSetHours(h)
+    for _, r in ipairs(ns.API.BagItems()) do
+        if r.itemID == sellRowSel then ns.GetDraft(r).hours = h return end
+    end
+end
+
+-- ------------------------------------------------------------ MY AUCTIONS
+
+local mineTable, mineTabs = nil, {}
+
+local function RenderMine()
+    local state = ns.CharState()
+    local owned = state.owned or {}
+    local rows = {}
+    local now = time()
+    for _, a in ipairs(owned) do
+        local lowest = ns.LookupPrice(ns.RealmRecord(), a.itemID, now)
+        local unit = a.buyout or a.bid or 0
+        local perUnit = (a.quantity or 1) > 1 and unit / a.quantity or unit
+        local pos, pct = ns.PositionOf(perUnit, lowest)
+        local isUnder = pos == "under"
+        if mineView == "all" or isUnder then
+            local posText = pos == "best" and "Best price" or pos == "under" and ("Undercut, +" .. string.format("%.0f", pct) .. " %") or "No scan"
+            rows[#rows + 1] = { cells = { a.name, tostring(a.quantity or 1), ns.Money(perUnit), posText, Rel((a.timeLeft or 0) / 3600) },
+                                color = { nil, nil, nil, isUnder and C.bad or nil },
+                                a1 = { label = "Cancel", fn = function()
+                                    ns.CancelOwned(a.auctionID, function(ok, msg) mineStatus:SetText(msg); kit:Refresh() end) end } }
+        end
+    end
+    mineTable:Set(rows)
+    local under = 0
+    for _, a in ipairs(owned) do
+        local pos = ns.PositionOf((a.buyout or a.bid or 0) / math.max(1, a.quantity or 1), ns.LookupPrice(ns.RealmRecord(), a.itemID, now))
+        if pos == "under" then under = under + 1 end
+    end
+    mineTabs.under.label:SetText("Undercut (" .. under .. ")")
+    mineStatus:SetText(state.ownedAt and ("Last read from the game " .. ns.FormatAge(now - state.ownedAt) .. ". Cancelling sends the item to the mailbox.") or "Read my auctions to see them here.")
+end
+
+local function BuildMine(p)
+    Btn(p, "Read my auctions", 160, true, 18, -14, function()
+        ns.RefreshOwned()
+        mineStatus:SetText("Reading my auctions from the game...")
+    end)
+    mineTabs.all = Btn(p, "My auctions", 120, false, 190, -14, function() mineView = "all"; kit:Refresh() end)
+    mineTabs.under = Btn(p, "Undercut", 120, false, 316, -14, function() mineView = "under"; kit:Refresh() end)
+    Btn(p, "Scan now", 110, false, 446, -14, function() ns.Open("scan") end)
+    mineStatus = kit:Text(p, 12, C.dim)
+    mineStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -46)
+    mineStatus:SetWidth(900)
+    mineTable = Table(p, { { label = "Item", w = 250 }, { label = "Qty", w = 60, right = true }, { label = "My price (unit)", w = 170, right = true },
+                           { label = "Position", w = 180 }, { label = "Left", w = 90, right = true } }, 18, -80, 150, 24, 16)
+    kit:Hint(p, "Cancelling sends the item to the mailbox. It is not put back in the bags: take it from the mailbox, then post it again from Sell.", 18, -540, 880)
+end
+
+-- ------------------------------------------------------------ MAILBOX
+
+local mailTable
+
+local function RenderMail()
+    local state = ns.CharState()
+    local rows = {}
+    for _, r in ipairs(state.returns or {}) do
+        rows[#rows + 1] = { cells = { r.name, tostring(r.quantity or 1), r.reason or "" },
+                            a1 = { label = "Take", fn = function()
+                                ns.ClaimReturn(r.key, function(ok, msg) mailStatus:SetText(msg); kit:Refresh() end) end },
+                            a2 = { label = "Forget", fn = function() ns.ForgetReturn(r.key); kit:Refresh() end } }
+    end
+    mailTable:Set(rows)
+    mailStatus:SetText(#(state.returns or {}) > 0 and "Open the auction house mailbox to take items. Forget removes an item you took by hand."
+                       or "Nothing in the mailbox: cancelled and expired auctions appear here.")
+end
+
+local function BuildMail(p)
+    mailStatus = kit:Text(p, 12, C.dim)
+    mailStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -14)
+    mailStatus:SetWidth(900)
+    mailTable = Table(p, { { label = "Item", w = 300 }, { label = "Qty", w = 70, right = true }, { label = "Reason", w = 200 } }, 18, -50, 170, 24, 16)
+    kit:Hint(p, "Taking an item is a click in the mailbox, with the mailbox open. The game then puts it in the bags, ready to post.", 18, -540, 880)
+end
+
+-- ------------------------------------------------------------ text pages (Sales, Scan)
+
+function ns.ScanInfoText()
+    local record = ns.RealmRecord()
+    local head = "Auction house: " .. (ns.ahOpen and "open" or "closed") .. "   ·   Realm: " .. ns.RealmName()
+    if not record then return head .. "\nNo scan recorded for this realm." end
     local text = head
     if record.scanAt then
-        text = text .. ("\nDernier scan complet : %d objets avec prix, %s."):format(record.count or 0, ns.FormatAge(time() - record.scanAt))
+        text = text .. ("\nLast complete scan: %d items with a price, %s."):format(record.count or 0, ns.FormatAge(time() - record.scanAt))
     else
-        text = text .. "\nAucun scan complet pour ce royaume."
+        text = text .. "\nNo complete scan for this realm yet."
     end
     if record.partialAt then
-        text = text .. ("\nDernier scan partiel : %s, les prix qu'il a lus sont gardés."):format(ns.FormatAge(time() - record.partialAt))
+        text = text .. ("\nLast partial scan: %s, the prices it read are kept."):format(ns.FormatAge(time() - record.partialAt))
     end
     return text
 end
 
-local function SalesText()
+function ns.SalesText()
     local state = ns.CharState()
     local lines = {}
-    local days = ns.DayTotals(state.sales, function(t) return date("%Y-%m-%d", t) end)
-    local total, count = ns.SalesTotal(state.sales)
-    lines[#lines + 1] = ("Total : %s en %d ventes (ce personnage)."):format(ns.Money(total), count)
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Par jour"
-    if #days == 0 then lines[#lines + 1] = "Aucune vente enregistrée." end
-    for i = 1, math.min(#days, 30) do
-        local d = days[i]
-        lines[#lines + 1] = ("%s   %s   (%d vente%s)"):format(d.day, ns.Money(d.total), d.count, d.count > 1 and "s" or "")
+    local function block(title, list, verb)
+        local total, count = ns.SalesTotal(list)
+        lines[#lines + 1] = ("%s: %s in %d %s (this character)."):format(title, ns.Money(total), count, verb)
+        lines[#lines + 1] = "By day"
+        local days = ns.DayTotals(list, function(t) return date("%Y-%m-%d", t) end)
+        if #days == 0 then lines[#lines + 1] = "Nothing recorded." end
+        for i = 1, math.min(#days, 14) do
+            local d = days[i]
+            lines[#lines + 1] = ("%s   %s   (%d)"):format(d.day, ns.Money(d.total), d.count)
+        end
+        lines[#lines + 1] = ""
     end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Dernières ventes"
-    local shown = 0
-    for i = #state.sales, 1, -1 do
-        if shown >= 15 then break end
-        local s = state.sales[i]
-        lines[#lines + 1] = ("%s   %s x%d   %s"):format(date("%d/%m %H:%M", s.time), s.name, s.quantity, ns.Money(s.total))
-        shown = shown + 1
-    end
-    -- purchases: buyouts paid and bids won, same totals per day
-    local purchases = state.purchases or {}
-    local pTotal, pCount = ns.SalesTotal(purchases)
-    local pDays = ns.DayTotals(purchases, function(t) return date("%Y-%m-%d", t) end)
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = ("Achats et enchères gagnées : %s en %d (ce personnage)."):format(ns.Money(pTotal), pCount)
-    lines[#lines + 1] = "Par jour"
-    if #pDays == 0 then lines[#lines + 1] = "Aucun achat enregistré." end
-    for i = 1, math.min(#pDays, 30) do
-        local d = pDays[i]
-        lines[#lines + 1] = ("%s   %s   (%d achat%s)"):format(d.day, ns.Money(d.total), d.count, d.count > 1 and "s" or "")
-    end
-    lines[#lines + 1] = ""
-    lines[#lines + 1] = "Derniers achats"
-    shown = 0
-    for i = #purchases, 1, -1 do
-        if shown >= 15 then break end
-        local p = purchases[i]
-        local label = p.commodity and "" or (p.kind == "won" and " (enchère gagnée)" or "")
-        lines[#lines + 1] = ("%s   %s x%d   %s%s%s"):format(date("%d/%m %H:%M", p.time), p.name, p.quantity,
-            ns.Money(p.total), label, p.partial and " (prix partiel)" or "")
-        shown = shown + 1
-    end
+    block("Sold", state.sales or {}, "sales")
+    block("Bought and won", state.purchases or {}, "purchases")
     return table.concat(lines, "\n")
 end
 
+-- ------------------------------------------------------------ build the window
+
 local function Build()
-    local pages, footer = kit:Build()
+    pages = kit:Build()
     frame = kit.frame
     local PAD = kit.PAD
+    BuildBuy(pages.buy)
+    BuildSell(pages.sell)
+    BuildMine(pages.mine)
+    BuildMail(pages.mail)
 
-    -- ======================================================= scan
-    local p = pages.scan
+    -- Sales (text, as before)
+    local p = pages.sales
+    local sales = kit:Text(p, 12, C.text)
+    sales:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -14)
+    sales:SetPoint("RIGHT", p, "RIGHT", -PAD, 0)
+    sales:SetJustifyV("TOP")
+    sales:SetWordWrap(true)
+    salesText = sales
+
+    -- Scan (unchanged: one button, one scan at a time)
+    p = pages.scan
     local c = kit:Column(p)
     c:Section("Price scan")
-    c:Hint("Open the auction house, then press Scan. One scan reads every listing once, a page at a time; nothing scans on its own. Prices are the lowest seen per item, the last scan is kept for each realm.", true)
+    c:Hint("Open the auction house, then press Scan. One scan reads every listing once, a page at a time. Nothing scans on its own. Prices are the lowest seen per item, the last scan is kept for each realm.", true)
     c:ButtonRow("Scan", {
         { "Scan the auction house", function() ns.StartScan(); kit:Refresh() end, true, 240 },
         { "Stop", function() ns.StopScan(); kit:Refresh() end, false, 110 },
     })
-    c:Status("Scan", function() return ns.scanStatus or (ns.scanning and "Scan en cours..." or nil) end)
+    c:Status("Scan", function() return ns.scanStatus or (ns.scanning and "Scan running..." or nil) end)
     scanInfo = kit:Text(p, 12, C.dim)
     scanInfo:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -250)
     scanInfo:SetPoint("RIGHT", p, "RIGHT", -PAD, 0)
     scanInfo:SetJustifyH("LEFT")
     scanInfo:SetWordWrap(true)
 
-    -- ======================================================= sales
-    p = pages.sales
-    local sales = kit:Text(p, 12, C.text)
-    sales:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -14)
-    sales:SetPoint("RIGHT", p, "RIGHT", -PAD, 0)
-    sales:SetJustifyH("LEFT")
-    sales:SetJustifyV("TOP")
-    sales:SetWordWrap(true)
-    salesText = sales
-
-    -- ======================================================= options
+    -- Options
     p = pages.options
     c = kit:Column(p)
     local function P() return ns.P() end
@@ -124,15 +514,19 @@ local function Build()
         { lo = 50, hi = 100, step = 1, min = 1, max = 100 })
     c:Switch("Warning active", function() return P().guard end, function(v) P().guard = v; kit:Refresh() end)
     c:Switch("Sound with the warning", function() return P().sound end, function(v) P().sound = v; kit:Refresh() end)
+    c:Switch("Warn when the deposit is above the net proceeds", function() return P().depWarn end, function(v) P().depWarn = v; kit:Refresh() end)
     c:Section("Tooltips")
     c:Hint("The lowest price of the last scan appears at the end of an item tooltip, with the age of the scan. Nothing is sent to the auction house for it.", true)
 
-    -- ======================================================= profiles
     kit:ProfilesPage(pages.profiles, { mgr = function() return ns.profiles end, title = "Free Auction" })
 
     kit:OnRefresh(function()
-        if scanInfo then scanInfo:SetText(ScanInfoText()) end
-        if salesText then salesText:SetText(SalesText()) end
+        if scanInfo then scanInfo:SetText(ns.ScanInfoText()) end
+        if salesText then salesText:SetText(ns.SalesText()) end
+        if pages.buy then RenderBuy() end
+        if pages.sell then RenderSell() end
+        if pages.mine then RenderMine() end
+        if pages.mail then RenderMail() end
     end)
     kit:Refresh()
     frame:HookScript("OnShow", function() kit:Refresh() end)
@@ -140,11 +534,9 @@ end
 
 local function DoBuild() if not kit.frame then Build() end end
 
--- Pages refresh when the game reports a change (scan progress, sale, auction house open or closed)
 ns.OnChanged = function() if kit.frame and kit.frame:IsShown() then kit:Refresh() end end
 ns.OnProfileChanged = function() kit:Refresh() end
 
--- Free Hub shows one button for all the Free addons: it tells us when to show ours
 local inHub = kit:RegisterHub("FreeAuction", DoBuild, function(show)
     if ns.ApplyMinimapVisibility then ns.ApplyMinimapVisibility(show) end
 end)

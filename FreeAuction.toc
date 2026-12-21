@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Free Auction
-## Notes: Auction house prices in item tooltips from a scan you start, a low-price warning when you post below the lowest price, and a sales history per character. /fah
+## Notes: Auction house: shopping lists, a posting list to post at the lowest price, undercut check, mailbox returns and sales history per character. /fah
 ## Category: Auction
 ## Author: DecardCain
 ## Version: 0.1.0
@@ -18,9 +18,12 @@ Libs\LibFreeUI-1.0\LibFreeUI-1.0.lua
 
 Logic.lua
 Core.lua
+Api.lua
 Scan.lua
 Sales.lua
 Guard.lua
+Sell.lua
+Shopping.lua
 Tooltip.lua
 UI.lua
 Minimap.lua
