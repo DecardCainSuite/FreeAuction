@@ -71,6 +71,7 @@ eq("watchdog recorded as partial", ns.RealmRecord("Test").partialAt, FAKE.now)
 
 -- ---------------------------------------------------------- posting, warning, sale
 FAKE.printed = {}
+ns.P().guard = true -- the guard is off by default; this test checks the warning
 -- a commodity posted at 175 for one unit of item 100 (scanned lowest 250 at the earlier scan)
 FAKE.now = FAKE.now + 60
 C_AuctionHouse.PostCommodity({ link = "item:100" }, 1, 2, 175)
