@@ -9,7 +9,7 @@ local function ItemOfLocation(location)
         if not (C_Item and C_Item.GetItemLink) then return nil end
         local link = C_Item.GetItemLink(location)
         if not link then return nil end
-        local itemID = GetItemInfoInstant(link)
+        local itemID = C_Item.GetItemInfoInstant(link)
         local itemName = C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(link)) or nil
         return itemID, itemName
     end)
@@ -28,8 +28,8 @@ local function Check(post)
     local ref, age, _, partial = ns.LookupPrice(record, post.itemID, time())
     if not ref or not ns.BelowThreshold(unit, ref, p.threshold) then return end
 
-    local what = post.commodity and "par unité" or "pour cet objet"
-    ns.Print(("|cffff8a3dAvertissement|r : %s mis en vente %s à %s, sous %d %% du prix le plus bas scanné (%s, %s%s). Rien n'a été modifié."):format(
+    local what = post.commodity and "per unit" or "for this item"
+    ns.Print(("|cffff8a3dWarning|r : %s posted %s at %s, below %d %% of the lowest scanned price (%s, %s%s). Nothing was changed."):format(
         post.name or "objet", what, ns.Money(unit), p.threshold, ns.Money(ref),
         ns.FormatAge(age), partial and ", scan partiel" or ""))
     if p.sound and SOUNDKIT and SOUNDKIT.RAID_WARNING then

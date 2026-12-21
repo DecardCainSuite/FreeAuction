@@ -63,12 +63,12 @@ eq("lookup: commodity", commodity, true)
 eq("lookup: unknown item", ns.LookupPrice(rec, 999, NOW), nil)
 eq("lookup: nil record", ns.LookupPrice(nil, 100, NOW), nil)
 
-eq("age: under a minute", ns.FormatAge(30), "il y a moins d'une minute")
-eq("age: minutes", ns.FormatAge(600), "il y a 10 min")
-eq("age: two hours", ns.FormatAge(7300), "il y a 2 h")
-eq("age: days", ns.FormatAge(3 * 86400 + 5), "il y a 3 j")
-eq("age: unknown", ns.FormatAge(nil), "date inconnue")
-eq("age: negative", ns.FormatAge(-5), "date inconnue")
+eq("age: under a minute", ns.FormatAge(30), "less than a minute ago")
+eq("age: minutes", ns.FormatAge(600), "10 min ago")
+eq("age: two hours", ns.FormatAge(7300), "2 h ago")
+eq("age: days", ns.FormatAge(3 * 86400 + 5), "3 d ago")
+eq("age: unknown", ns.FormatAge(nil), "unknown date")
+eq("age: negative", ns.FormatAge(-5), "unknown date")
 
 -- ---------------------------------------------------------- low-price guard
 eq("threshold: 79 under 80 %", ns.BelowThreshold(79, 100, 80), true)

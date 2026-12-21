@@ -163,10 +163,10 @@ end
 -- Returns the number of offenders.
 function ns.AHLayoutCheck(say)
     say = say or print
-    if not panel then say("onglet non construit : ouvrez l'hôtel des ventes puis l'onglet Free Auction.") return 0 end
-    if not panel:IsShown() then say("onglet non affiché : sélectionnez Free Auction dans l'hôtel des ventes.") return 0 end
+    if not panel then say("tab not built: open the auction house, then the Free Auction tab.") return 0 end
+    if not panel:IsShown() then say("tab not shown: select Free Auction in the auction house.") return 0 end
     local L, R, B, T = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
-    if not (L and R and B and T) then say("taille du panneau inconnue.") return 0 end
+    if not (L and R and B and T) then say("panel size unknown.") return 0 end
     local bad = {}
     local function outside(obj, label)
         local l, r, b, t = obj:GetLeft(), obj:GetRight(), obj:GetBottom(), obj:GetTop()
@@ -191,7 +191,7 @@ function ns.AHLayoutCheck(say)
     for _, page in pairs(Pages()) do
         if page:IsShown() then walk(page) end
     end
-    say(("contrôle de la mise en page : %d élément(s) hors du panneau"):format(#bad))
+    say(("layout check: %d element(s) outside the panel"):format(#bad))
     for i = 1, math.min(#bad, 15) do say("  hors : " .. bad[i]) end
     return #bad
 end

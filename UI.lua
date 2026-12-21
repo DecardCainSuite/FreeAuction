@@ -97,7 +97,7 @@ local function Table(parent, cols, left, top, actW, rowH, maxRows)
         if #rows > maxRows then
             self.more = self.more or kit:Text(parent, 11, C.muted)
             self.more:SetPoint("TOPLEFT", parent, "TOPLEFT", left, headerY - maxRows * rowH - 10)
-            self.more:SetText(("… %d de plus : affinez la recherche ou la liste."):format(#rows - maxRows))
+            self.more:SetText(("… %d more: narrow the search or the list."):format(#rows - maxRows))
         elseif self.more then
             self.more:SetText("")
         end
@@ -195,7 +195,8 @@ local function RenderBuy()
                 end)
             end }
         end
-        res[#res + 1] = { cells = { r.name, tostring(r.qty), ns.Money(r.price), r.commodity and "per unit" or "per auction" }, a1 = a }
+        local priceText = r.price > 0 and ns.Money(r.price) or "see listings"
+        res[#res + 1] = { cells = { r.name, tostring(r.qty), priceText, r.commodity and "per unit" or "per auction" }, a1 = a }
     end
     buyTable:Set(res, "Search a term, or open a list and press Search.")
     buyStatus:SetText(ns.shop.term and (#(ns.shop.results or {}) .. " result(s) for \"" .. ns.shop.term .. "\"") or "Search a term or a list.")
@@ -665,14 +666,24 @@ local function Build()
 
     kit:ProfilesPage(pages.profiles, { mgr = function() return ns.profiles end, title = "Free Auction" })
 
+    -- Each page is rendered on its own: an error in one page is recorded and does not stop the others.
+    local function Safe(name, fn)
+        local ok, err = pcall(fn)
+        if not ok then
+            local db = ns.Store()
+            db.errors = db.errors or {}
+            table.insert(db.errors, { time = time(), event = "page " .. name, err = tostring(err) })
+            if ns.LogAction then ns.LogAction(db, "page error " .. name .. ": " .. tostring(err), time()) end
+        end
+    end
     kit:OnRefresh(function()
-        if scanInfo then scanInfo:SetText(ns.ScanInfoText()) end
-        if salesText then salesText:SetText(ns.SalesText()) end
-        if chartBars[1] then UpdateChart() end
-        if pages.buy then RenderBuy() end
-        if pages.sell then RenderSell() end
-        if pages.mine then RenderMine() end
-        if pages.mail then RenderMail() end
+        Safe("scan", function() if scanInfo then scanInfo:SetText(ns.ScanInfoText()) end end)
+        Safe("sales", function() if salesText then salesText:SetText(ns.SalesText()) end end)
+        Safe("chart", function() if chartBars[1] then UpdateChart() end end)
+        if pages.buy then Safe("buy", RenderBuy) end
+        if pages.sell then Safe("sell", RenderSell) end
+        if pages.mine then Safe("mine", RenderMine) end
+        if pages.mail then Safe("mail", RenderMail) end
     end)
     kit:Refresh()
     frame:HookScript("OnShow", function() kit:Refresh() end)

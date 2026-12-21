@@ -17,7 +17,7 @@ eq("character record", type(ns.CharState()), "table")
 FAKE.printed = {}
 ns.StartScan()                                    -- refused: auction house closed
 eq("no scan without the house open", #FAKE.sent, 0)
-eq("refusal printed", FAKE.printed[1]:find("ouvre l'hôtel des ventes") ~= nil, true)
+eq("refusal printed", FAKE.printed[1]:find("open the auction house") ~= nil, true)
 
 FAKE.fire("AUCTION_HOUSE_SHOW")
 eq("house open", ns.ahOpen, true)
@@ -49,7 +49,7 @@ eq("item 100 price", rec.items[100].price, 250)
 eq("item 100 is a commodity", rec.items[100].commodity, true)
 eq("item 300 price", rec.items[300].price, 900)
 eq("item without price left out", rec.items[200], nil)
-eq("summary printed", FAKE.printed[#FAKE.printed]:find("terminé") ~= nil, true)
+eq("summary printed", FAKE.printed[#FAKE.printed]:find("complete") ~= nil, true)
 
 -- ---------------------------------------------------------- scan: a failed query is partial
 local NOW_FULL = FAKE.now
@@ -77,7 +77,7 @@ FAKE.now = FAKE.now + 60
 C_AuctionHouse.PostCommodity({ link = "item:100" }, 1, 2, 175)
 local warned = false
 for _, line in ipairs(FAKE.printed) do
-    if line:find("Avertissement", 1, true) then warned = true end
+    if line:find("Warning", 1, true) then warned = true end
 end
 eq("low price warned", warned, true)
 
@@ -96,7 +96,7 @@ local sales = ns.CharState().sales
 eq("one sale", #sales, 1)
 eq("sale total is unit x quantity", sales[1].total, 175 * 2)
 eq("sale name from the item", sales[1].name, "Item 100")
-eq("sale printed", FAKE.printed[1]:find("Vente") ~= nil, true)
+eq("sale printed", FAKE.printed[1]:find("Sale") ~= nil, true)
 
 -- a cancelled auction leaves no sale
 FAKE.fire("AUCTION_CANCELED", 5002)
@@ -131,7 +131,7 @@ local purchases = ns.CharState().purchases
 eq("won bid recorded", #purchases, 1)
 eq("won bid kind", purchases[1].kind, "won")
 eq("won bid price is the bid", purchases[1].total, 500)
-eq("won bid printed", FAKE.printed[#FAKE.printed]:find("Enchère gagnée") ~= nil, true)
+eq("won bid printed", FAKE.printed[#FAKE.printed]:find("Auction won") ~= nil, true)
 
 C_AuctionHouse.PlaceBid(7002, 900)                -- a buyout
 FAKE.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 7002)

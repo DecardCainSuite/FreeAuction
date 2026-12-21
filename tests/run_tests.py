@@ -30,7 +30,7 @@ for name in SOURCES:
 
 lua.ns = ns
 ok = True
-for test in ["test_logic.lua", "test_client.lua", "test_v02.lua"]:
+for test in ["test_logic.lua", "test_client.lua", "test_v02.lua", "test_flows.lua"]:
     path = os.path.join(HERE, test)
     with open(path, encoding="utf-8") as fh:
         code = fh.read()

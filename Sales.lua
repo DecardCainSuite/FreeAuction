@@ -25,7 +25,7 @@ end
 -- Item name for a record: the game's name when it is cached, else a neutral text.
 local function ItemName(itemID)
     local name = C_Item and C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(itemID))
-    return name or ("Objet " .. tostring(itemID or "?"))
+    return name or ("Item " .. tostring(itemID or "?"))
 end
 
 local function LogError(event, err)
@@ -96,25 +96,25 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
             if IsNotification(notification, "AuctionSold") then
                 local sale = ns.OnAuctionSold(state, auctionID, now)
                 if sale then
-                    ns.Print(("Vente : %s x%d pour %s."):format(sale.name, sale.quantity, ns.Money(sale.total)))
+                    ns.Print(("Sale: %s x%d for %s."):format(sale.name, sale.quantity, ns.Money(sale.total)))
                 end
             elseif IsNotification(notification, "AuctionWon") then
                 local won = ns.OnBidWon(state, auctionID, now)
                 if won then
-                    ns.Print(("Enchère gagnée : %s x%d pour %s."):format(won.name, won.quantity, ns.Money(won.total)))
+                    ns.Print(("Auction won: %s x%d for %s."):format(won.name, won.quantity, ns.Money(won.total)))
                 end
             end
         elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
             local bought = ns.OnItemBought(state, arg1, now)
             if bought then
-                ns.Print(("Achat : %s x%d pour %s."):format(bought.name, bought.quantity, ns.Money(bought.total)))
+                ns.Print(("Purchase: %s x%d for %s."):format(bought.name, bought.quantity, ns.Money(bought.total)))
             end
         elseif event == "COMMODITY_PURCHASE_SUCCEEDED" then
             local p = pendingCommodity
             pendingCommodity = nil
             if p then
                 local rec = ns.OnCommodityBought(state, p.itemID, p.name, p.quantity, p.total, p.partial, now)
-                ns.Print(("Achat : %s x%d pour %s%s."):format(rec.name, rec.quantity, ns.Money(rec.total),
+                ns.Print(("Purchase: %s x%d for %s%s."):format(rec.name, rec.quantity, ns.Money(rec.total),
                     rec.partial and " (prix partiel)" or ""))
             end
         elseif event == "COMMODITY_PURCHASE_FAILED" then
