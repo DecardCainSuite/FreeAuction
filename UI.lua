@@ -196,8 +196,8 @@ local function BuildBuy(p)
 
     -- results (right)
     Label(p, "RESULTS", 320, -74, 11, C.accent)
-    buyTable = Table(p, { { label = "Item", w = 260 }, { label = "Qty", w = 60, right = true }, { label = "Price", w = 170, right = true }, { label = "Basis", w = 110 } }, 320, -94, 150, 24, 16)
-    pages.buy.note = kit:Hint(p, "A purchase starts a game confirmation, which the player accepts. Equipment is bought in the auction house window for now (one listing at a time is not wired yet).", 320, -520, 640)
+    buyTable = Table(p, { { label = "Item", w = 260 }, { label = "Qty", w = 60, right = true }, { label = "Price", w = 170, right = true }, { label = "  Basis", w = 110 } }, 320, -94, 150, 24, 16)
+    pages.buy.note = kit:Hint(p, "A purchase starts a game confirmation, which the player accepts. Equipment is not bought from this page yet: the purchase flow for single listings is not built in this version.", 320, -520, 640)
 end
 
 -- ------------------------------------------------------------ SELL
@@ -534,6 +534,9 @@ end
 
 local function DoBuild() if not kit.frame then Build() end end
 
+-- The pages, for the auction house tab (AHTab.lua), which moves them into the auction house window.
+function ns.GetPages() DoBuild() return pages end
+
 ns.OnChanged = function() if kit.frame and kit.frame:IsShown() then kit:Refresh() end end
 ns.OnProfileChanged = function() kit:Refresh() end
 
@@ -542,10 +545,13 @@ local inHub = kit:RegisterHub("FreeAuction", DoBuild, function(show)
 end)
 
 function ns.Toggle()
+    -- With the auction house open, the window is its tab (AHTab.lua).
+    if ns.AHIsOpen and ns.AHIsOpen() then ns.AHSelect(); return end
     kit:Toggle("FreeAuction", DoBuild)
 end
 
 function ns.Open(tab)
+    if ns.AHIsOpen and ns.AHIsOpen() then ns.AHSelect(tab); return end
     DoBuild()
     if not (kit.frame and kit.frame:IsShown()) then ns.Toggle() end
     if tab and kit.Select then kit:Select(tab) end

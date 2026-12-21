@@ -26,4 +26,5 @@ Sell.lua
 Shopping.lua
 Tooltip.lua
 UI.lua
+AHTab.lua
 Minimap.lua
