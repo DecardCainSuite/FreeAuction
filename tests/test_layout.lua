@@ -230,4 +230,24 @@ Press(buyPage, "Confirm purchase")
 eq("bid sent at the current price", FAKE.bids, 1)
 truthy("purchase message shown", HasText(buyPage, "Purchase sent to the game"))
 
+-- Items of the v2: the scan gap on Buy, the state and planned price of each Sell icon, the quantity buttons
+truthy("buy results show the scan gap column", HasText(ns.GetPages().buy, "VS SCAN LOW"))
+truthy("buy row without a scan says so", HasText(ns.GetPages().buy, "no scan"))
+ns.AHSelect("sell")
+local sellNow = ns.GetPages().sell
+local icon = FindCell(sellNow, 2589)
+truthy("sell icon found", icon ~= nil)
+eq("icon state: to post", icon.stateName, "todo")
+truthy("icon tooltip gives the state and planned price", icon.tip and icon.tip:find("to post", 1, true) and icon.tip:find("planned", 1, true))
+ns.CharState().owned = { { auctionID = 1, itemID = 2589, name = "Linen Cloth" } }
+ns.kit:Refresh()
+eq("icon state: listed when one of my auctions has the item", FindCell(sellNow, 2589).stateName, "listed")
+ns.CharState().owned = {}
+-- quantity: the + and - buttons step the box, bounded by the stack (4 here)
+FindCell(sellNow, 2589).scripts.OnClick(FindCell(sellNow, 2589))
+for _ = 1, 6 do Press(sellNow, "+") end
+truthy("quantity stops at the stack size", HasBoxText(sellNow, "4"))
+for _ = 1, 6 do Press(sellNow, "-") end
+truthy("quantity stops at 1", HasBoxText(sellNow, "1"))
+
 print(("test_layout: %d checks"):format(passed))

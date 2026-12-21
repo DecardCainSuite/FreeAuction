@@ -154,6 +154,15 @@ local function BuyNote(msg)
     buyStatus:SetText(msg or "")
 end
 
+-- The gap between a price and the lowest price of the last scan: "lowest", "+12 %", or why there is none.
+local function ScanGap(itemID, price)
+    local low = itemID and ns.LookupPrice(ns.RealmRecord(), itemID, time())
+    if not low then return "no scan" end
+    if not price or price <= 0 then return "see listings" end
+    if price <= low then return "lowest" end
+    return ("+%.0f %%"):format((price - low) / low * 100)
+end
+
 local function RenderBuy()
     local shop = ns.Shop()
     local inListings = buyView == "listings"
@@ -209,7 +218,7 @@ local function RenderBuy()
                 kit:Refresh()
             end }
             if l.mine then a = { label = "Yours", enabled = false, fn = function() end } end
-            res[#res + 1] = { cells = { ns.shop.listingName or "Listing", tostring(l.qty), ns.Money(l.price), "per auction" }, a1 = a }
+            res[#res + 1] = { cells = { ns.shop.listingName or "Listing", tostring(l.qty), ns.Money(l.price), ScanGap(ns.shop.listingKey and ns.shop.listingKey.itemID, l.price) }, a1 = a }
         end
         buyTable:Set(res)
         if not buyNote then buyStatus:SetText("Listings for " .. (ns.shop.listingName or "this item") .. ": pick one, then confirm.") end
@@ -233,7 +242,7 @@ local function RenderBuy()
             end }
         end
         local priceText = r.price > 0 and ns.Money(r.price) or "see listings"
-        res[#res + 1] = { cells = { r.name, tostring(r.qty), priceText, r.commodity and "per unit" or "per auction" }, a1 = a }
+        res[#res + 1] = { cells = { r.name, tostring(r.qty), priceText, ScanGap(r.itemID, r.price) }, a1 = a }
     end
     buyTable:Set(res, "Search a term, or open a list and press Search.")
     if not buyNote then buyStatus:SetText(ns.shop.term and (#(ns.shop.results or {}) .. " result(s) for \"" .. ns.shop.term .. "\"") or "Search a term or a list.") end
@@ -308,7 +317,7 @@ local function BuildBuy(p)
 
     -- results (right)
     Label(p, "RESULTS", 330, -74, 11, C.accent)
-    buyTable = Table(p, { { label = "Item", w = 200 }, { label = "Qty", w = 50, right = true }, { label = "Price", w = 140, right = true }, { label = "Basis", w = 90 } }, 330, -94, 120, 24)
+    buyTable = Table(p, { { label = "Item", w = 200 }, { label = "Qty", w = 50, right = true }, { label = "Price", w = 130, right = true }, { label = "vs scan low", w = 90, right = true } }, 330, -94, 120, 24)
     buyTable.bottom = 110
     buyBackBtn = Btn(p, "Back to results", 140, false, 320, 0, function()
         buyView, buyPending = "results", nil
@@ -385,7 +394,20 @@ local function NewCell(page)
     b:SetSize(CELL, CELL)
     b.icon = b:CreateTexture(nil, "ARTWORK")
     b.icon:SetAllPoints(b)
+    -- the state of the item: a strip along the bottom of the icon (orange to post, green listed, grey ignored)
+    b.mark = b:CreateTexture(nil, "OVERLAY")
+    b.mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
+    b.mark:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
+    b.mark:SetHeight(4)
     b:SetScript("OnClick", function(self) SelectItem(self.itemID) end)
+    -- hovering shows the name, the state and the planned price
+    b:SetScript("OnEnter", function(self)
+        if not self.tip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(self.tip)
+        GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() GameTooltip:Hide() end)
     return b
 end
 
@@ -409,6 +431,23 @@ function SelectItem(itemID)
         kit:Refresh()
     end)
     kit:Refresh()
+end
+
+-- to post, listed (one of my auctions has this item), or ignored
+local STATE_LABEL = { todo = "to post", listed = "listed", ignored = "ignored" }
+local STATE_COLOR = { todo = { 1, 0.54, 0.24, 1 }, listed = { 0.45, 0.85, 0.50, 1 }, ignored = { 0.4, 0.4, 0.42, 1 } }
+local function StateOf(r)
+    if ns.shopIgnore and ns.shopIgnore[r.itemID] then return "ignored" end
+    local state = ns.CharState()
+    for _, a in ipairs(state.owned or {}) do
+        if a.itemID == r.itemID then return "listed" end
+    end
+    return "todo"
+end
+
+local function SelectedRow()
+    for _, r in ipairs(SellItems()) do if r.itemID == sellRowSel then return r end end
+    return nil
 end
 
 local function RenderSell()
@@ -442,7 +481,12 @@ local function RenderSell()
                 local cell = Pooled(sellCells, ci, function() return NewCell(sellPage) end)
                 cell.itemID = r.itemID
                 cell.icon:SetTexture(r.icon)
-                cell:SetAlpha(ns.shopIgnore and ns.shopIgnore[r.itemID] and 0.4 or 1)
+                local st = StateOf(r)
+                local planned = ns.GetDraft(r).price
+                cell.stateName = st
+                cell.mark:SetColorTexture(unpack(STATE_COLOR[st]))
+                cell.tip = r.name .. "  -  " .. STATE_LABEL[st] .. "  -  planned: " .. (planned and ns.Money(planned) or "not set")
+                cell:SetAlpha(st == "ignored" and 0.4 or 1)
                 cell:ClearAllPoints()
                 cell:SetPoint("TOPLEFT", sellPage, "TOPLEFT", 18 + colN * (CELL + CELL_GAP), yy)
                 cell:Show()
@@ -472,6 +516,8 @@ local function RenderSell()
     end
     local qty = row.commodity and math.min(tonumber(sellQtyBox:GetText()) or d.qty, row.count) or 1
     sellQtyBox:SetEnabled(row.commodity == true)
+    sellPanel.qtyLess:SetEnabled(row.commodity == true)
+    sellPanel.qtyMore:SetEnabled(row.commodity == true)
     sellPanel.hours:SetText(("Duration: %d h"):format(d.hours))
     local price = tonumber(sellPriceBox:GetText())
     local total = price and ns.DraftTotal(row.commodity, price, qty) or nil
@@ -552,6 +598,16 @@ local function BuildSell(p)
     end)
     Label(p, "Quantity (one stack)", x, -194, 12, C.dim)
     sellQtyBox = Input(p, 80, x, -212, "1")
+    local function StepQty(delta)
+        local row = SelectedRow()
+        if not row or not row.commodity then return end
+        local n = math.max(1, math.min((tonumber(sellQtyBox:GetText()) or 1) + delta, row.count))
+        sellQtyBox:SetText(tostring(n))
+        sellQtyBox.userEdit = true
+        kit:Refresh()
+    end
+    sellPanel.qtyLess = Btn(p, "-", 28, false, x + 88, -212, function() StepQty(-1) end)
+    sellPanel.qtyMore = Btn(p, "+", 28, false, x + 120, -212, function() StepQty(1) end)
     Btn(p, "2 h", 56, false, x, -248, function() ns.DraftSetHours(2) kit:Refresh() end)
     Btn(p, "8 h", 56, false, x + 62, -248, function() ns.DraftSetHours(8) kit:Refresh() end)
     Btn(p, "24 h", 56, false, x + 124, -248, function() ns.DraftSetHours(24) kit:Refresh() end)
