@@ -646,6 +646,7 @@ local function Build()
     scanInfo:SetPoint("RIGHT", p, "RIGHT", -PAD, 0)
     scanInfo:SetJustifyH("LEFT")
     scanInfo:SetWordWrap(true)
+    scanInfo:SetHeight(120)
 
     -- Options
     p = pages.options
