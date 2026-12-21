@@ -92,6 +92,7 @@ C_AuctionHouse = {
     -- purchases: auction info by id, commodity listing by item id (FAKE.auctionInfo, FAKE.commodityRows)
     GetAuctionInfoByID = function(id) return FAKE.auctionInfo[id] end,
     PlaceBid = function(id, amount) FAKE.bids = (FAKE.bids or 0) + 1; return true end,
+    StartCommoditiesPurchase = function(itemID, qty) FAKE.commodityStarted = { itemID = itemID, qty = qty }; return true end,
     ConfirmCommoditiesPurchase = function(itemID, qty) return true end,
     GetNumCommoditySearchResults = function(itemID) return #(FAKE.commodityRows[itemID] or {}) end,
     GetCommoditySearchResultInfo = function(itemID, i) return FAKE.commodityRows[itemID][i] end,
@@ -129,7 +130,9 @@ ItemLocation = {
     end,
 }
 C_AuctionHouse.SendSearchQuery = Count("SendSearchQuery", function(key, sorts, split) FAKE.calls.lastSearchKey = key end)
-C_AuctionHouse.GetNumItemSearchResults = function() return 0 end
+FAKE.listings = {}   -- single auctions of the item being read: { auctionID, buyoutAmount, quantity, containsOwnerItem }
+C_AuctionHouse.GetNumItemSearchResults = function() return #FAKE.listings end
+C_AuctionHouse.GetItemSearchResultInfo = function(key, i) return FAKE.listings[i] end
 C_AuctionHouse.GetItemCommodityStatus = function(loc)
     if FAKE.bagItem and FAKE.bagItem.commodity then return Enum.ItemCommodityStatus.Commodity end
     return Enum.ItemCommodityStatus.Item

@@ -108,6 +108,32 @@ local function ReadListings(itemKey)
 end
 
 -- Lists the single auctions of an item. done(ok, rows | message). Refused during a scan or another search.
+-- Searches every term of a list, one after the other, and shows the merged results (one row per item and
+-- kind). done(ok, message) is called once: at the end, or at the first refused or unanswered search.
+function ns.SearchTerms(label, terms, done)
+    done = done or function() end
+    if #terms == 0 then return done(false, "This list has no term yet.") end
+    local acc, seen, i = {}, {}, 0
+    local function step()
+        i = i + 1
+        if i > #terms then
+            ns.shop.results, ns.shop.term = acc, label
+            done(true, #acc .. " result(s) for the list \"" .. label .. "\"")
+            if ns.OnChanged then ns.OnChanged() end
+            return
+        end
+        ns.SearchFor(terms[i], function(ok, msg)
+            if not ok then return done(false, msg) end
+            for _, r in ipairs(ns.shop.results or {}) do
+                local k = tostring(r.itemID) .. ":" .. tostring(r.commodity)
+                if not seen[k] then seen[k] = true; acc[#acc + 1] = r end
+            end
+            step()
+        end)
+    end
+    step()
+end
+
 function ns.ListingsFor(itemKey, done)
     done = done or function() end
     if ns.scanning then return done(false, "A scan is running: wait for it to finish.") end
