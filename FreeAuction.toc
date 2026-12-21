@@ -1,0 +1,26 @@
+## Interface: 16001
+## Title: Free Auction
+## Notes: Auction house prices in item tooltips from a scan you start, a low-price warning when you post below the lowest price, and a sales history per character. /fah
+## Category: Auction
+## Author: DecardCain
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\FreeAuction\Media\icon
+## OptionalDeps: FreeHub, LibSharedMedia-3.0, SharedMediaAdditionalFonts
+## SavedVariables: FreeAuctionDB
+
+Libs\LibStub\LibStub.lua
+Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
+Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
+Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
+Libs\LibFreeMedia-1.0\LibFreeMedia-1.0.lua
+Libs\LibFreeProfiles-1.0\LibFreeProfiles-1.0.lua
+Libs\LibFreeUI-1.0\LibFreeUI-1.0.lua
+
+Logic.lua
+Core.lua
+Scan.lua
+Sales.lua
+Guard.lua
+Tooltip.lua
+UI.lua
+Minimap.lua

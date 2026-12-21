@@ -1,0 +1,122 @@
+-- Free Auction - core: saved variables, profiles (settings), characters, realms, slash command.
+
+local ADDON, ns = ...
+local LFP = LibStub and LibStub("LibFreeProfiles-1.0", true)
+local PREFIX = "|cffff8a3dFree Auction|r: "
+
+function ns.Print(msg)
+    if InCombatLockdown and InCombatLockdown() then return print(PREFIX .. msg) end
+    print(PREFIX .. msg)
+end
+
+-- Money text: the game's coin icons when it has them.
+function ns.Money(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    if GetCoinTextureString then
+        local ok, text = pcall(GetCoinTextureString, copper)
+        if ok and text then return text end
+    end
+    return tostring(copper) .. " c"
+end
+
+-- ------------------------------------------------------------ saved variables
+
+local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = true }
+
+local function PrepareProfile(p)
+    for k, v in pairs(PROFILE_DEFAULTS) do
+        if p[k] == nil then p[k] = v end
+    end
+    p.minimap = p.minimap or { hide = false }
+    return p
+end
+
+-- Account data: prices per realm, sales and running auctions per character.
+function ns.Store()
+    FreeAuctionDB = type(FreeAuctionDB) == "table" and FreeAuctionDB or {}
+    local db = FreeAuctionDB
+    db.realms = db.realms or {}
+    db.chars = db.chars or {}
+    db.profiles = db.profiles or {}
+    return db
+end
+
+function ns.RealmName()
+    return GetRealmName and GetRealmName() or "?"
+end
+
+function ns.CharKey()
+    local name = UnitName and UnitName("player") or "?"
+    return name .. " - " .. ns.RealmName()
+end
+
+-- Price record of the realm: { scanAt, partial, items, count }
+function ns.RealmRecord(realm)
+    local db = ns.Store()
+    return db.realms[realm or ns.RealmName()]
+end
+
+function ns.SetRealmRecord(realm, record)
+    ns.Store().realms[realm or ns.RealmName()] = record
+end
+
+-- Sales, pending postings and running auctions of the current character.
+function ns.CharState()
+    local db = ns.Store()
+    local key = ns.CharKey()
+    local c = db.chars[key]
+    if not c then
+        c = { pending = {}, auctions = {}, sales = {} }
+        db.chars[key] = c
+    end
+    return c
+end
+
+-- Settings of the current profile (never nil once the addon is loaded).
+function ns.P()
+    if ns.profiles then return ns.profiles:Data() end
+    ns.fallback = ns.fallback or PrepareProfile({})
+    return ns.fallback
+end
+
+-- ------------------------------------------------------------ loading
+
+local loader = CreateFrame("Frame")
+loader:RegisterEvent("ADDON_LOADED")
+loader:RegisterEvent("PLAYER_LOGIN")
+loader:SetScript("OnEvent", function(self, event, arg1)
+    if event == "ADDON_LOADED" then
+        if arg1 ~= ADDON then return end
+        self:UnregisterEvent("ADDON_LOADED")
+        local db = ns.Store()
+        if LFP then
+            ns.profiles = LFP:New("FreeAuction", db, function() if ns.OnProfileChanged then ns.OnProfileChanged() end end,
+                PrepareProfile, nil, { perCharacter = true })
+        else
+            db.profiles.Default = PrepareProfile(db.profiles.Default or {})
+            ns.fallback = db.profiles.Default
+        end
+    elseif event == "PLAYER_LOGIN" then
+        if ns.profiles then ns.profiles:EnsureCharacter(); ns.profiles:Activate() end
+        ns.CharState()   -- creates the character's record
+    end
+end)
+
+-- ------------------------------------------------------------ window and command
+
+-- Filled by UI.lua and Minimap.lua
+function ns.Toggle() end
+
+SLASH_FREEAUCTION1 = "/fah"
+SlashCmdList["FREEAUCTION"] = function(msg)
+    local cmd = (msg or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    if cmd == "scan" then
+        ns.StartScan()
+    elseif cmd == "sales" then
+        ns.Open("sales")
+    elseif cmd == "" then
+        ns.Toggle()
+    else
+        ns.Print("commandes : /fah (fenêtre), /fah scan (scan de l'hôtel des ventes ouvert), /fah sales (ventes).")
+    end
+end
