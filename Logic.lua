@@ -301,12 +301,35 @@ end
 -- A price typed by the player: a whole number of copper, from 1 to MAX_PRICE.
 -- Returns the price, or nil and the reason in French (shown to the player as is).
 function ns.ParsePrice(text)
-    local n = tonumber(text)
+    local s = tostring(text or ""):lower():gsub("%s+", "")
+    if s:find("%d[gsc]") then
+        -- gold, silver and copper: "12g5s30c" (each part optional, in any order)
+        local total, used = 0, 0
+        for num, unit in s:gmatch("(%d+)([gsc])") do
+            local mult = unit == "g" and 10000 or (unit == "s" and 100 or 1)
+            total = total + tonumber(num) * mult
+            used = used + #num + 1
+        end
+        if used == 0 or used ~= #s then return nil, "Prix invalide : écrivez par exemple 12g 5s 30c." end
+        s = tostring(total)
+    end
+    local n = tonumber(s)
     if not n then return nil, "Prix invalide : entrez un nombre de cuivre." end
     if n ~= math.floor(n) then return nil, "Prix invalide : le prix est un nombre entier de cuivre." end
     if n < 1 then return nil, "Prix trop bas : au moins 1 cuivre." end
     if n > ns.MAX_PRICE then return nil, "Prix trop haut pour l'hôtel des ventes." end
     return n
+end
+
+-- A copper amount written as gold, silver and copper, for the price boxes: 120530 -> "12g 5s 30c".
+function ns.PriceInput(copper)
+    copper = math.floor(tonumber(copper) or 0)
+    local g, s, c = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = g .. "g" end
+    if s > 0 then parts[#parts + 1] = s .. "s" end
+    if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
+    return table.concat(parts, " ")
 end
 
 -- Price that undercuts the lowest known price by UNDERCUT copper (never below 1).
