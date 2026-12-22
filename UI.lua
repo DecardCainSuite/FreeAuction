@@ -519,7 +519,7 @@ local function RenderSell()
     sellPanel.qtyLess:SetEnabled(row.commodity == true)
     sellPanel.qtyMore:SetEnabled(row.commodity == true)
     sellPanel.hours:SetText(("Duration: %d h"):format(d.hours))
-    local price = tonumber(sellPriceBox:GetText())
+    local price = ns.ParsePrice(sellPriceBox:GetText())
     local total = price and ns.DraftTotal(row.commodity, price, qty) or nil
     sellPanel.total:SetText("Total of the posting: " .. (total and ns.Money(total) or "enter a price"))
     -- deposit as the game computes it for these values
@@ -673,7 +673,7 @@ local function RenderMine()
                                     ns.CancelOwned(a.auctionID, function(ok, msg) mineStatus:SetText(msg); kit:Refresh() end) end } }
         end
     end
-    mineTable:Set(rows, "No auction of yours is read yet. Press Read my auctions.")
+    mineTable:Set(rows, ns.CharState().ownedAt and "You have no auction up right now." or "No auction of yours is read yet. Press Read my auctions.")
     local under = 0
     for _, a in ipairs(owned) do
         local pos = ns.PositionOf((a.buyout or a.bid or 0) / math.max(1, a.quantity or 1), ns.LookupPrice(ns.RealmRecord(), a.itemID, now))
