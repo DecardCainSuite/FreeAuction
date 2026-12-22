@@ -27,7 +27,7 @@ local function AddPriceLines(tooltip, data)
     local label = commodity and "Auction house (per unit)" or "Auction house (lowest)"
     tooltip:AddDoubleLine(label, ns.Money(price), 1, 0.54, 0.24, 1, 1, 1)
     local line = "Scanned " .. ns.FormatAge(age)
-    if partial then line = line .. " · partiel" end
+    if partial then line = line .. " · partial scan" end
     tooltip:AddLine(line, 0.7, 0.71, 0.75)
 end
 

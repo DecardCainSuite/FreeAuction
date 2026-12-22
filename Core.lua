@@ -68,7 +68,7 @@ function ns.CharState()
     local key = ns.CharKey()
     local c = db.chars[key]
     if not c then
-        c = { pending = {}, auctions = {}, sales = {}, returns = {}, owned = {} }
+        c = { pending = {}, auctions = {}, sales = {}, owned = {} }
         db.chars[key] = c
     end
     return c
@@ -116,7 +116,7 @@ SlashCmdList["FREEAUCTION"] = function(msg)
         ns.StartScan()
     elseif cmd == "sales" then
         ns.Open("sales")
-    elseif cmd == "buy" or cmd == "sell" or cmd == "mine" or cmd == "mail" then
+    elseif cmd == "buy" or cmd == "sell" or cmd == "mine" then
         ns.Open(cmd)
     elseif cmd == "layout" then
         -- in the auction house tab: lists what sticks out of the panel
@@ -127,6 +127,6 @@ SlashCmdList["FREEAUCTION"] = function(msg)
     elseif cmd == "" then
         ns.Toggle()
     else
-        ns.Print("commands: /fah (window), /fah scan, /fah sales, /fah buy, /fah sell, /fah mine, /fah mail, /fah diag (diagnostics), /fah layout.")
+        ns.Print("commands: /fah (window), /fah scan, /fah sales, /fah buy, /fah sell, /fah mine, /fah diag (diagnostics), /fah layout.")
     end
 end

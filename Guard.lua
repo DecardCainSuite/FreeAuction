@@ -29,9 +29,9 @@ local function Check(post)
     if not ref or not ns.BelowThreshold(unit, ref, p.threshold) then return end
 
     local what = post.commodity and "per unit" or "for this item"
-    ns.Print(("|cffff8a3dWarning|r : %s posted %s at %s, below %d %% of the lowest scanned price (%s, %s%s). Nothing was changed."):format(
-        post.name or "objet", what, ns.Money(unit), p.threshold, ns.Money(ref),
-        ns.FormatAge(age), partial and ", scan partiel" or ""))
+    ns.Print(("|cffff8a3dWarning|r: %s posted %s at %s, below %d %% of the lowest scanned price (%s, %s%s). Nothing was changed."):format(
+        post.name or "an item", what, ns.Money(unit), p.threshold, ns.Money(ref),
+        ns.FormatAge(age), partial and ", partial scan" or ""))
     if p.sound and SOUNDKIT and SOUNDKIT.RAID_WARNING then
         pcall(PlaySound, SOUNDKIT.RAID_WARNING)
     end

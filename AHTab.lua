@@ -1,143 +1,122 @@
--- Free Auction - a tab in the auction house window, next to the game's own tabs (as WaylaidCost does).
--- While the tab is selected, the pages of the Free Auction window (Buy, Sell, My auctions, Mailbox,
--- Sales, Scan, Options, Profiles) are moved into the auction house window. They go back to the
--- standalone window when the auction house closes or another game tab is selected.
--- Only frames are moved and shown or hidden: no protected frame is touched.
+-- Free Auction - the tab in the auction house window, and the frame around the pages: tabs at the top,
+-- the page, and the message strip at the bottom. The pages are built inside this frame, at the size of the
+-- game's window (800 x 538): nothing is scaled and no protected frame is touched.
 
 local ADDON, ns = ...
-
--- Options and Profiles are in FreeHub, not here.
-local TABS = {
-    { "buy", "Buy" }, { "sell", "Sell" }, { "mine", "My auctions" }, { "mail", "Mailbox" },
-    { "sales", "Sales" }, { "scan", "Scan" },
-}
-
--- The pages were drawn for a 980 x 640 window. The stage holds them at that size (plus the tab bar)
--- and scales it down to fit the auction house panel, so nothing leaves the panel.
-local STAGE_W, PAGE_W, PAGE_H, BAR_H = 980, 980, 640, 34
-local stage
+local V = ns.V
+local C = V.C
 
 local ah            -- AuctionHouseFrame
 local tab           -- our tab button
-local panel         -- frame covering the content area of the auction house window
-local content       -- where the pages live while the tab is selected
-local subButtons = {}
+local panel         -- our frame, over the content area of the auction house window
+local content       -- the area of the pages
+local strip         -- the message strip
+local tabs = {}     -- key -> button
 local libTabID      -- set when the tab is registered through LibAHTab
 local current = "buy"
-local saved = {}    -- page key -> { parent, points = { {point, relTo, relPoint, x, y}, ... } }
 
-local function Pages()
-    return ns.GetPages and ns.GetPages() or {}
+-- ------------------------------------------------------------ pages
+
+function ns.GetPages()
+    local out = {}
+    for _, t in ipairs(ns.PAGES) do out[t[1]] = ns.PageFrame(t[1], content) end
+    return out
 end
 
--- Moves each page into the auction house panel, keeping its original parent and anchors to put it back.
-local function TakePages()
-    for key, page in pairs(Pages()) do
-        if not saved[key] then
-            local points = {}
-            for i = 1, page:GetNumPoints() do
-                points[i] = { page:GetPoint(i) }
-            end
-            saved[key] = { parent = page:GetParent(), points = points }
-        end
-        page:SetParent(content)
-        page:ClearAllPoints()
-        page:SetAllPoints(content)
-    end
-end
+-- The page on screen, or nil while the tab is closed.
+function ns.AHShownPage() return panel and panel:IsShown() and current or nil end
 
--- Puts every page back where it was in the standalone window.
-local function GivePages()
-    for key, page in pairs(Pages()) do
-        local s = saved[key]
-        if s then
-            page:Hide()
-            page:SetParent(s.parent)
-            page:ClearAllPoints()
-            for _, p in ipairs(s.points) do
-                page:SetPoint(p[1], p[2], p[3], p[4], p[5])
-            end
-        end
-    end
+function ns.AHPaintStrip()
+    if not strip then return end
+    local text, kind = ns.Message(current)
+    strip.text:SetText(text)
+    V.Ink(strip.text, kind == "bad" and C.bad or C.dim)
+    V.Tint(strip.dot, kind == "bad" and C.bad or kind == "good" and C.good or C.muted)
+    local age, n = ns.ScanAge()
+    strip.scan:SetText(ns.scanning and "Scanning..." or age and ("Last scan %s, %s prices"):format(age, V.Group(n)) or "No scan yet")
 end
 
 local function ShowPage(key)
+    if not tabs[key] then key = "buy" end
     current = key
-    if ns.kit then ns.kit.activeTab = key end   -- so the window's own refresh shows this page only
-    for k, page in pairs(Pages()) do
-        if k == key then page:Show() else page:Hide() end
+    for _, t in ipairs(ns.PAGES) do
+        local k = t[1]
+        local frame = ns.PageFrame(k, k == key and content or nil)
+        if frame then frame:SetShown(k == key) end
+        tabs[k].on = k == key
+        tabs[k].under:SetShown(k == key)
+        V.Ink(tabs[k].label, k == key and C.text or C.dim)
     end
-    for k, b in pairs(subButtons) do
-        b:SetAlpha(k == key and 1 or 0.6)
-    end
-    if ns.OnChanged then ns.OnChanged() end
+    ns.PageOpened(key)
+    ns.RefreshPage()
 end
 
--- The pages are drawn for DESIGN_W x DESIGN_H. The game's panel can be narrower (about 940 px on a
--- 1920 screen), which cut the right-hand controls. The stage is scaled down only as far as needed so the
--- whole page fits; it is never enlarged.
-local DESIGN_W = 980
-local function Fit()
-    if not (panel and stage) then return end
-    local pw, ph = panel:GetWidth() or 0, panel:GetHeight() or 0
-    if pw <= 0 or ph <= 0 then return end
-    local k = math.min(1, pw / DESIGN_W)     -- width only: the height is handled by anchoring
-    stage:SetScale(1)
-    stage:ClearAllPoints()
-    stage:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-    stage:SetSize(pw / k, ph / k)
-    stage:SetScale(k)
-end
-
--- for the tests: the frame that holds the pages (its scale is the fit to the panel width)
-function ns.AHStageFrame() return stage end
+-- ------------------------------------------------------------ frame
 
 local function Build()
     if panel or not ah then return end
     panel = CreateFrame("Frame", "FreeAuctionAHPanel", ah)
-    panel:SetPoint("TOPLEFT", ah, "TOPLEFT", 8, -64)
-    panel:SetPoint("BOTTOMRIGHT", ah, "BOTTOMRIGHT", -8, 44)
+    -- from the title bar to the money frame of the game's window; the portrait stays free at the top left
+    panel:SetPoint("TOPLEFT", ah, "TOPLEFT", 5, -23)
+    panel:SetPoint("BOTTOMRIGHT", ah, "BOTTOMRIGHT", -6, 29)
     panel:SetFrameLevel(ah:GetFrameLevel() + 5)
     panel:SetClipsChildren(true)
-    panel:SetScript("OnSizeChanged", Fit)
+    panel:EnableMouse(true)          -- no click reaches the game's page underneath
     panel:Hide()
-    stage = CreateFrame("Frame", nil, panel)
-    stage:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
-    panel:SetScript("OnHide", function()
-        GivePages()
-        if tab and PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end
-    end)
 
-    local bg = panel:CreateTexture(nil, "BACKGROUND")
-    bg:SetAllPoints()
-    bg:SetColorTexture(0.07, 0.074, 0.085, 0.97)
-
-    local bar = CreateFrame("Frame", nil, stage)
-    bar:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, 0)
-    bar:SetPoint("TOPRIGHT", stage, "TOPRIGHT", 0, 0)
-    bar:SetHeight(28)
-    local x = 0
-    for _, t in ipairs(TABS) do
-        local b = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
-        b:SetSize(112, 24)
+    local bar = CreateFrame("Frame", nil, panel)
+    bar:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+    bar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
+    bar:SetHeight(34)
+    V.Fill(bar, C.head):SetAllPoints(bar)
+    local x = 64
+    for _, t in ipairs(ns.PAGES) do
+        local b = CreateFrame("Button", nil, bar)
+        b.label = V.Text(b, 14, C.dim)
+        b.label:SetPoint("CENTER", b, "CENTER", 0, 0)
+        b.label:SetJustifyH("CENTER")
+        b.label:SetText(t[2])
+        local w = math.floor((b.label:GetStringWidth() or 50) + 0.5) + 24
+        b:SetSize(w, 34)
         b:SetPoint("LEFT", bar, "LEFT", x, 0)
-        b:SetText(t[2])
+        b.under = V.Fill(b, C.accent, "ARTWORK")
+        b.under:SetHeight(2)
+        b.under:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 8, 0)
+        b.under:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -8, 0)
+        b:SetScript("OnEnter", function(s) if not s.on then V.Ink(s.label, C.text) end end)
+        b:SetScript("OnLeave", function(s) if not s.on then V.Ink(s.label, C.dim) end end)
         b:SetScript("OnClick", function() ShowPage(t[1]) end)
-        subButtons[t[1]] = b
-        x = x + 116
+        tabs[t[1]] = b
+        x = x + w + 4
     end
 
-    content = CreateFrame("Frame", nil, stage)
-    -- anchored to the panel's edges: the pages take the panel's full width and height below the bar
-    content:SetPoint("TOPLEFT", stage, "TOPLEFT", 0, -BAR_H)
-    content:SetPoint("BOTTOMRIGHT", stage, "BOTTOMRIGHT", 0, 0)
+    local body = CreateFrame("Frame", nil, panel)
+    body:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, 0)
+    body:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 0)
+    V.Fill(body, { C.bg[1], C.bg[2], C.bg[3], 1 }):SetAllPoints(body)
+    V.Line(body, 0)
 
-    -- The pages are shown when the panel is shown, and put back when it is hidden.
-    panel:HookScript("OnShow", function()
-        TakePages()
-        Fit()
-        ShowPage(current)
-    end)
+    strip = CreateFrame("Frame", nil, body)
+    strip:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 0, 0)
+    strip:SetPoint("BOTTOMRIGHT", body, "BOTTOMRIGHT", 0, 0)
+    strip:SetHeight(22)
+    V.Fill(strip, C.head):SetAllPoints(strip)
+    V.Line(strip, 0)
+    strip.dot = V.Glyph(strip, "circle", 7, C.muted)
+    strip.dot:SetPoint("LEFT", strip, "LEFT", 12, 0)
+    strip.scan = V.Text(strip, 11, C.muted)
+    strip.scan:SetJustifyH("RIGHT")
+    strip.scan:SetPoint("RIGHT", strip, "RIGHT", -12, 0)
+    strip.text = V.Text(strip, 12, C.dim)
+    strip.text:SetPoint("LEFT", strip.dot, "RIGHT", 7, 0)
+    strip.text:SetPoint("RIGHT", strip.scan, "LEFT", -12, 0)
+
+    content = CreateFrame("Frame", nil, body)
+    content:SetPoint("TOPLEFT", body, "TOPLEFT", 8, -9)
+    content:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT", -8, 8)
+
+    panel:SetScript("OnShow", function() ShowPage(current) end)
+    panel:SetScript("OnHide", function() if tab and PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end end)
 
     -- LibAHTab (MIT, plusmouse) is the shared way to add a tab: it hides the panels of every other tab
     -- (the game's and other addons') when this one is selected, and the reverse. Auctionator and
@@ -176,12 +155,11 @@ function ns.AHSelect(key)
     if not ah or not ah.SetDisplayMode then return false end
     Build()
     if not panel then return false end
-    if ns.kit and ns.kit.frame and ns.kit.frame:IsShown() then ns.kit.frame:Hide() end
+    if key then current = key end
+    if panel:IsShown() then ShowPage(current); return true end
     if libTabID then
-        -- LibAHTab hides the other tabs' panels, selects ours and shows the panel (its OnShow moves the pages)
-        local lib = LibStub:GetLibrary("LibAHTab-1-0", true)
-        lib:SetSelected(libTabID)
-        ShowPage(key or current)
+        -- LibAHTab hides the other tabs' panels, selects ours and shows the panel (its OnShow shows the page)
+        LibStub:GetLibrary("LibAHTab-1-0", true):SetSelected(libTabID)
         return true
     end
     ah:SetDisplayMode({})            -- clears the game's display; the hook above hides the panel
@@ -189,10 +167,7 @@ function ns.AHSelect(key)
     for _, n in ipairs(ah.Tabs or {}) do PanelTemplates_DeselectTab(n) end
     PanelTemplates_SelectTab(tab)
     if ah.SetTitle then ah:SetTitle("Free Auction") end
-    TakePages()
-    Fit()
     panel:Show()
-    ShowPage(key or current)
     return true
 end
 
@@ -221,15 +196,13 @@ function ns.AHLayoutCheck(say)
         for _, reg in ipairs({ f:GetRegions() }) do
             if reg:IsShown() and reg.GetText then
                 local text = reg:GetText()
-                if text and text ~= "" then outside(reg, "« " .. text:sub(1, 30) .. " »") end
+                if text and text ~= "" then outside(reg, '"' .. text:sub(1, 30) .. '"') end
             end
         end
     end
-    for _, page in pairs(Pages()) do
-        if page:IsShown() then walk(page) end
-    end
-    say(("layout check: %d element(s) outside the panel"):format(#bad))
-    for i = 1, math.min(#bad, 15) do say("  hors : " .. bad[i]) end
+    walk(panel)
+    say(("layout check: %d element(s) outside the panel (%d x %d)"):format(#bad, R - L + 0.5, T - B + 0.5))
+    for i = 1, math.min(#bad, 15) do say("  outside: " .. bad[i]) end
     return #bad
 end
 

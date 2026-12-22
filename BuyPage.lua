@@ -1,0 +1,407 @@
+-- Free Auction - the Buy page. Left: the shopping lists and the recent searches. Right: the search bar, then
+-- the results; an item opened shows its offers, the quantity, the exact cost and Buy now.
+-- Every search and purchase starts from a click (Shopping.lua sends them).
+
+local ADDON, ns = ...
+local V = ns.V
+local C = V.C
+
+local ui = {}
+local side = "lists"             -- what the left column shows: "lists" or "recent"
+local listSel                    -- the selected list
+local editing                    -- { list, index }: the term being changed, { list }: the list being renamed
+local deleting                   -- the list or the term whose deletion waits for a second click
+local opened                     -- the result opened: { row, qty, pick, offers }
+
+local function Refresh() ns.RefreshPage() end
+local function Say(text, kind) ns.Say("buy", text, kind) end
+local function Busy() return ns.shop.searching ~= nil or ns.shop.listing ~= nil end
+
+-- ------------------------------------------------------------ actions
+
+local function Answer(ok, msg)
+    if ok then Say(nil) else Say(msg, "bad") end
+    Refresh()
+end
+
+local function Search(term)
+    opened, deleting = nil, nil
+    Say(nil)
+    ui.term:Put(term)
+    ns.SearchFor(term, Answer)
+    Refresh()
+end
+
+local function SearchList(l)
+    opened, deleting = nil, nil
+    Say(nil)
+    ns.SearchTerms(l.name, l.terms, Answer)
+    Refresh()
+end
+
+local function StopEditing()
+    if editing and editing.index then ui.term:SetText("") else ui.name:SetText("") end
+    editing = nil
+end
+
+-- "New list" or, while a list is being renamed, "Rename"
+local function SaveName()
+    local name = ui.name:GetText()
+    if editing and not editing.index then
+        local ok, why = ns.ShopRenameList(ns.Shop(), editing.list, name)
+        if ok then StopEditing(); Say("List renamed.", "good") else Say(why, "bad") end
+    else
+        local l, why = ns.ShopAddList(ns.Shop(), name)
+        if l then
+            listSel = l
+            ui.name:SetText("")
+            Say("List \"" .. l.name .. "\" created. Type an item name, then Add to list.", "good")
+        else
+            Say(why, "bad")
+        end
+    end
+    Refresh()
+end
+
+-- "Add to list" or, while a term is being changed, "Save term"
+local function SaveTerm()
+    local term = ui.term:GetText()
+    if editing and editing.index then
+        local ok, why = ns.ShopEditTerm(editing.list, editing.index, term)
+        if ok then StopEditing(); Say("Search saved.", "good") else Say(why, "bad") end
+    elseif listSel then
+        local ok, why = ns.ShopAddTerm(listSel, term)
+        if ok then
+            listSel.open = true
+            side = "lists"
+            Say("Added to \"" .. listSel.name .. "\".", "good")
+        else
+            Say(why, "bad")
+        end
+    end
+    Refresh()
+end
+
+local function OpenRow(r)
+    opened = { row = r, qty = 1 }
+    Say(nil)
+    local function Wanted() return opened ~= nil and opened.row == r end      -- false once another item is opened
+    ns.WhenFree(function() ns.ListingsFor(r.key, function(ok, rows)
+        if not Wanted() then return end
+        if ok then opened.offers = rows else opened.offers = {}; Say(rows, "bad") end
+        Refresh()
+    end, r.commodity) end, Wanted)
+    Refresh()
+end
+
+local function Close()
+    opened = nil
+    Say(nil)
+    Refresh()
+end
+
+-- The offers of the opened commodity as Logic reads them, to price a quantity exactly.
+local function CommodityTotal(o)
+    if not o.offers or #o.offers == 0 then return nil, 0 end
+    local steps, stock = {}, 0
+    for _, l in ipairs(o.offers) do
+        steps[#steps + 1] = { unitPrice = l.price, quantity = l.qty, numOwnerItems = l.own }
+        stock = stock + math.max(0, l.qty - (l.own or 0))
+    end
+    local total, found = ns.CommodityCost(steps, o.qty)
+    return found > 0 and total or nil, stock
+end
+
+local function Buy()
+    local o = opened
+    if not o then return end
+    if o.row.commodity then
+        ns.BuyCommodityUnits(o.row.itemID, o.qty, function(ok, msg) Say(msg, ok and "good" or "bad"); Refresh() end)
+    elseif o.pick then
+        local pick = o.pick
+        o.pick = nil
+        ns.BuyListing(pick, function(ok, msg)
+            Say(msg, ok and "good" or "bad")
+            if ok then opened = nil end
+            Refresh()
+        end)
+    end
+end
+
+-- ------------------------------------------------------------ drawing: the left column
+
+local function ListRows(shop)
+    local rows = {}
+    for _, l in ipairs(shop.lists) do
+        rows[#rows + 1] = { text = deleting == l and "Delete this list?" or l.name, count = deleting ~= l and #l.terms or nil,
+            head = true, open = l.open, selected = l == listSel, warn = deleting == l,
+            onClick = function()
+                deleting = nil
+                if listSel == l or not l.open then l.open = not l.open end
+                listSel = l
+                Refresh()
+            end,
+            actions = {
+                { image = "search", tip = "Search the whole list", fn = function() listSel = l; SearchList(l) end },
+                { image = "pen", tip = "Rename the list", fn = function()
+                    listSel, editing, deleting = l, { list = l }, nil
+                    ui.name:SetText(l.name)
+                    ui.name:SetFocus()
+                    Refresh()
+                end },
+                { image = "trash", danger = true, on = deleting == l,
+                  tip = deleting == l and "Click again to delete the list and its searches" or "Delete the list", fn = function()
+                    if deleting ~= l then deleting = l; return Refresh() end
+                    deleting = nil
+                    if editing and editing.list == l then StopEditing() end
+                    ns.ShopDeleteList(shop, l)
+                    if listSel == l then listSel = nil end
+                    Say("List \"" .. l.name .. "\" deleted.")
+                    Refresh()
+                end } } }
+        if l.open then
+            for i, t in ipairs(l.terms) do
+                local current = editing and editing.list == l and editing.index == i
+                rows[#rows + 1] = { text = t, selected = current,
+                    onClick = function() listSel = l; Search(t) end,
+                    actions = {
+                        { image = "pen", tip = "Change this search", fn = function()
+                            listSel, editing = l, { list = l, index = i }
+                            ui.term:SetText(t)
+                            ui.term:SetFocus()
+                            Refresh()
+                        end },
+                        { image = "close", danger = true, tip = "Remove from the list", fn = function()
+                            if editing and editing.list == l then StopEditing() end
+                            ns.ShopRemoveTerm(l, i)
+                            Refresh()
+                        end } } }
+            end
+        end
+    end
+    return rows
+end
+
+local function RecentRows(shop)
+    local rows = {}
+    for _, t in ipairs(shop.recent) do
+        rows[#rows + 1] = { text = t, flat = true, onClick = function() Search(t) end,
+            actions = listSel and { { image = "plus", tip = "Add to \"" .. listSel.name .. "\"", fn = function()
+                local ok, why = ns.ShopAddTerm(listSel, t)
+                Say(ok and ("Added to \"" .. listSel.name .. "\".") or why, ok and "good" or "bad")
+                Refresh()
+            end } } or nil }
+    end
+    return rows
+end
+
+-- ------------------------------------------------------------ drawing: results and offers
+
+-- A price against the lowest price of the last scan: { text, colour }, and a number to sort by.
+local function ScanGap(itemID, price)
+    local low = itemID and ns.LookupPrice(ns.RealmRecord(), itemID, time())
+    if not low then return nil, 1e9 end
+    if not price or price <= 0 then return nil, 1e9 end
+    local pct = (price - low) / low * 100
+    if math.abs(pct) < 0.5 then return { "Same price", C.dim }, 0 end
+    if pct < 0 then return { ("%.0f %%"):format(pct), C.good }, pct end
+    return { ("+%s %%"):format(V.Group(math.floor(pct + 0.5))), C.bad }, pct
+end
+
+local function RenderResults()
+    local shop, rows = ns.shop, {}
+    for _, r in ipairs(shop.results or {}) do
+        local gap, order = ScanGap(r.itemID, r.price)
+        local hasPrice = r.price and r.price > 0
+        rows[#rows + 1] = { cells = { { name = r.name, itemID = r.itemID }, r.qty, hasPrice and r.price or "Open to see", gap },
+            sort = { [3] = hasPrice and r.price or 1e12, [4] = order },
+            itemID = r.itemID, onClick = function() OpenRow(r) end }
+    end
+    local empty
+    if shop.searching then empty = { "Searching...", "The auction house is answering.", "search" }
+    elseif shop.term then empty = { "Nothing found for \"" .. shop.term .. "\"", "Check the spelling, or try a shorter word.", "search" }
+    else empty = { "Search the auction house", "Type an item name above, or click a search of your lists.", "search" } end
+    ui.results:Set(rows, empty)
+    ui.resultsPanel.title:SetText("Results")
+    ui.resultsPanel.info:SetText(shop.searching and "Searching..."
+        or shop.term and ("%d item%s for \"%s\""):format(#rows, #rows == 1 and "" or "s", shop.term) or "")
+end
+
+local function RenderOffers()
+    local o = opened
+    local r, com = o.row, o.row.commodity
+    ui.icon:SetItem(r.itemID)
+    local _, quality, name = V.ItemInfo(r.itemID)
+    ui.name1:SetText(name or r.name)
+    V.Ink(ui.name1, V.QualityColor(quality))
+
+    local rows, cheapest = {}, nil
+    for _, l in ipairs(o.offers or {}) do
+        if not l.mine and not cheapest then cheapest = l end
+        local gap, order = ScanGap(r.itemID, l.price)
+        local picked = o.pick and o.pick.auctionID == l.auctionID
+        rows[#rows + 1] = { cells = { l.price, l.qty, l.mine and { "Yours", C.accent } or gap }, sort = { [3] = order },
+            selected = not com and picked, dim = l.mine and not com,
+            onClick = not com and function()
+                if l.mine then Say("This auction is yours.", "bad") return Refresh() end
+                o.pick = { key = r.key, auctionID = l.auctionID, price = l.price }
+                Say(nil)
+                Refresh()
+            end or nil }
+    end
+    ui.offers:Set(rows, not o.offers and { "Reading the offers...", nil, "search" }
+        or { "No offer right now", "They may just have been sold. Go back and search again.", "tag" })
+
+    local low, age = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
+    ui.lastScan:SetText(low and V.Coins(low) or "No scan")
+    V.Ink(ui.lastScan, low and C.text or C.muted)
+    ui.lastAge:SetText(low and ns.FormatAge(age) or "")
+
+    ui.qty:SetShown(com and true or false)
+    ui.qtyOne:SetShown(not com)
+    local total, stock
+    if com then
+        total, stock = CommodityTotal(o)
+        ui.qty:Set(o.qty, math.max(1, stock))
+        ui.unit:SetText(total and V.Coins(math.floor(total / math.max(1, math.min(o.qty, stock)) + 0.5)) or "-")
+    else
+        total = o.pick and o.pick.price or nil
+        ui.unit:SetText(cheapest and V.Coins(total or cheapest.price) or "-")
+    end
+    ui.total:SetText(total and V.Coins(total, 13) or "-")
+
+    local why
+    if not o.offers then why = "Reading the offers..."
+    elseif not ns.Ready() then why = "The auction house is busy for a moment."
+    elseif com and stock == 0 then why = "No offer to buy."
+    elseif com and (o.qty < 1 or o.qty > stock) then why = ("Between 1 and %s units."):format(V.Group(stock))
+    elseif not com and not cheapest then why = "No offer to buy."
+    elseif not com and not o.pick then why = "Choose an offer in the list." end
+    ui.buy.why = why
+    ui.buy:SetEnabled(why == nil)
+    ui.note:SetText(why or (com and "The game asks you to confirm the final price." or "The price is checked again before buying."))
+end
+
+local function Render()
+    local shop = ns.Shop()
+    if not (listSel and ns.InList(shop.lists, listSel)) then listSel = shop.lists[1] end
+    ui.sides:Set(side)
+    if side == "lists" then
+        ui.tree:Set(ListRows(shop), { "No shopping list yet", "Name one below, then add the items you often buy.", "plus" })
+    else
+        ui.tree:Set(RecentRows(shop), { "No recent search", nil, "search" })
+    end
+    local renaming, changing = editing and not editing.index, editing and editing.index
+    ui.newList.label:SetText(renaming and "Rename" or "New list")
+    ui.add.label:SetText(changing and "Save term" or "Add to list")
+    ui.add.why = "Create a shopping list first."
+    ui.add.tip = listSel and not changing and ("Add this search to \"" .. listSel.name .. "\"") or nil
+    ui.add:SetEnabled(listSel ~= nil)
+    ui.cancel:SetShown(editing ~= nil)
+    if editing then              -- in the field being changed: the search, or the name of the list
+        local field = editing.index and ui.term or ui.name
+        ui.cancel:SetParent(field)
+        ui.cancel:SetFrameLevel(field:GetFrameLevel() + 2)
+        ui.cancel:ClearAllPoints()
+        ui.cancel:SetPoint("RIGHT", field, "RIGHT", -4, 0)
+    end
+    ui.search:SetEnabled(not Busy())
+    ui.search.why = "A search is running."
+    ui.resultsPanel:SetShown(opened == nil)
+    ui.offerPanel:SetShown(opened ~= nil)
+    if opened then RenderOffers() else RenderResults() end
+end
+
+-- ------------------------------------------------------------ building
+
+local function Build(p)
+    -- left: the lists
+    local left = V.Panel(p, "Shopping")
+    left:SetPoint("TOPLEFT", p, "TOPLEFT", 0, 0)
+    left:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 0, 0)
+    left:SetWidth(216)
+    ui.sides = V.Segmented(left.head, { { "lists", "Lists" }, { "recent", "Recent" } }, 110, 20, function(k)
+        side, deleting = k, nil
+        Refresh()
+    end)
+    ui.sides:SetPoint("RIGHT", left.head, "RIGHT", -4, 0)
+    ui.tree = V.Tree(left.body)
+    ui.tree:SetPoint("TOPLEFT", left.body, "TOPLEFT", 0, 0)
+    ui.tree:SetPoint("BOTTOMRIGHT", left.body, "BOTTOMRIGHT", 0, 37)
+    ui.name = V.Input(left.body, 132, 24, { hint = "Name of a new list", onEnter = SaveName })
+    ui.name:SetPoint("BOTTOMLEFT", left.body, "BOTTOMLEFT", 6, 6)
+    ui.newList = V.Button(left.body, "New list", 64, 24, SaveName)
+    ui.newList:SetPoint("BOTTOMRIGHT", left.body, "BOTTOMRIGHT", -6, 6)
+
+    -- right: the search bar
+    local bar = V.Panel(p)
+    bar:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
+    bar:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
+    bar:SetHeight(36)
+    ui.term = V.Input(bar, 100, 24, { hint = "Search an item", image = "search", onEnter = function(s) Search(s:GetText()) end })
+    ui.term:SetPoint("LEFT", bar, "LEFT", 6, 0)
+    ui.term:SetPoint("RIGHT", bar, "RIGHT", -178, 0)
+    ui.cancel = V.IconButton(ui.term, "close", 10, "Stop changing", function() StopEditing(); Refresh() end)
+    ui.search = V.Button(bar, "Search", 80, 24, function() Search(ui.term:GetText()) end, true)
+    ui.search:SetPoint("LEFT", ui.term, "RIGHT", 6, 0)
+    ui.add = V.Button(bar, "Add to list", 80, 24, SaveTerm)
+    ui.add:SetPoint("LEFT", ui.search, "RIGHT", 6, 0)
+
+    -- right: the results
+    local res = V.Panel(p, "Results")
+    res:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -8)
+    res:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
+    ui.resultsPanel = res
+    ui.results = V.List(res.body, {
+        { label = "Item", flex = true, kind = "item" },
+        { label = "Available", w = 62, right = true },
+        { label = "Lowest price", w = 112, right = true, kind = "money" },
+        { label = "vs last scan", w = 84, kind = "state", drop = true },
+    })
+    ui.results:SetAllPoints(res.body)
+
+    -- right: the item opened, over the same area
+    local off = V.Panel(p, "Buy")
+    off:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -8)
+    off:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
+    off:Hide()
+    ui.offerPanel = off
+    V.Back(off, "Results", Close)
+
+    local form = V.Form(off.body, 236)
+    ui.icon, ui.name1 = form.icon, form.name
+    form:Line(-54)
+    ui.lastScan = form:Row(-64, "Last scan")
+    ui.lastAge = V.Text(form, 11, C.muted)
+    ui.lastAge:SetJustifyH("RIGHT")
+    ui.lastAge:SetPoint("RIGHT", form, "TOPLEFT", form.right, -86)
+    ui.qtyOne = form:Row(-104, "Quantity")
+    ui.qtyOne:SetText("1")
+    ui.qty = V.Quantity(form, function(v) if opened then opened.qty = v; Refresh() end end)
+    ui.qty:SetPoint("RIGHT", form, "TOPLEFT", form.right, -110)
+    ui.unit = form:Row(-132, "Unit price")
+    form:Line(-154)
+    ui.total = form:Row(-166, "Total", 14)
+    ui.buy = V.Button(form, "Buy now", form.right - 10, 28, Buy, true)
+    ui.buy:SetPoint("TOPLEFT", form, "TOPLEFT", 10, -192)
+    ui.note = V.Text(form, 11, C.muted)
+    ui.note:SetPoint("TOPLEFT", form, "TOPLEFT", 10, -228)
+    ui.note:SetWidth(form.right - 10)
+    ui.note:SetWordWrap(true)
+
+    ui.offers = V.List(off.body, {
+        { label = "Price", flex = true, right = true, kind = "money" },
+        { label = "Available", w = 62, right = true },
+        { label = "vs last scan", w = 84, kind = "state" },
+    })
+    ui.offers:SetPoint("TOPLEFT", form, "TOPRIGHT", 1, 0)
+    ui.offers:SetPoint("BOTTOMRIGHT", off.body, "BOTTOMRIGHT", 0, 0)
+end
+
+ns.AddPage("buy", { build = Build, render = Render, idle = function()
+    if ns.shop.searching then return "Searching the auction house..." end
+    if opened and not opened.offers then return "Reading the offers..." end
+    if opened then return opened.row.commodity and "Set the quantity, then Buy now." or "Choose an offer, then Buy now." end
+    if #(ns.shop.results or {}) > 0 then return "Click an item to see its offers." end
+    return "Search an item, or a whole shopping list."
+end })

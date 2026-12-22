@@ -115,7 +115,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
             if p then
                 local rec = ns.OnCommodityBought(state, p.itemID, p.name, p.quantity, p.total, p.partial, now)
                 ns.Print(("Purchase: %s x%d for %s%s."):format(rec.name, rec.quantity, ns.Money(rec.total),
-                    rec.partial and " (prix partiel)" or ""))
+                    rec.partial and " (partial price)" or ""))
             end
         elseif event == "COMMODITY_PURCHASE_FAILED" then
             pendingCommodity = nil

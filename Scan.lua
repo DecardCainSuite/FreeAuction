@@ -23,8 +23,11 @@ local function Status(text) ns.scanStatus = text; if ns.OnChanged then ns.OnChan
 -- Progress text. The game gives no total, so the percentage is an estimate, as Auctionator does it:
 -- 10 % when the request is sent, then up to 90 % by comparing the items read with the last complete
 -- scan of this realm (when there is one).
+-- The same figures go to ns.scanProgress for the bar of the Scan page: pct is nil without an estimate.
 local function Progress()
     local n = #scan.list
+    ns.scanProgress = { items = n, pages = scan.pages,
+        pct = scan.prevCount and scan.prevCount > 0 and math.min(90, math.floor(10 + 80 * n / scan.prevCount)) or nil }
     if not scan.prevCount or scan.prevCount == 0 then
         return ("Scanning: %d items read, page %d (no previous complete scan, so no estimate)"):format(n, scan.pages)
     end
@@ -56,6 +59,8 @@ local function Finish(partial, reason)
     local s = scan
     scan = nil
     ns.scanning = false
+    ns.scanProgress = nil
+    ns.scanPartial = partial and true or false     -- how the last scan of the session ended
     SetEvents(false)
 
     local entries, now = {}, time()
