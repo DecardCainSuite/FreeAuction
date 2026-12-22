@@ -80,6 +80,13 @@ function V.Coins(copper, size)
     return c .. icon("Copper")
 end
 
+-- Item data that arrives late (the game caches items on demand): the open pages are drawn again.
+local dataFrame = CreateFrame("Frame")
+dataFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+dataFrame:SetScript("OnEvent", function()
+    if ns.OnChanged and ns.AHIsOpen and ns.AHIsOpen() then ns.OnChanged() end
+end)
+
 -- RGB of an item quality (white when the game does not know the colour yet).
 function V.QualityColor(q)
     local c = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[q or 1]
@@ -121,6 +128,7 @@ function V.Button(parent, label, w, h, fn, primary)
         self:SetAlpha(self.enabled and 1 or 0.45)
     end
     function b:Mark(on)
+        self.marked = on and true or false
         local c = on and V.C.btnHi or V.C.btnOff
         self.bg:SetColorTexture(c[1], c[2], c[3], c[4])
         self.label:SetTextColor(V.C.gold[1], V.C.gold[2], V.C.gold[3], 1)
@@ -139,6 +147,12 @@ function V.Input(parent, w, h)
     eb:SetAutoFocus(false)
     eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     eb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    -- a disabled field keeps its text and is dimmed (the quantity of a single item)
+    function eb:SetEnabled(on)
+        self.enabled = on and true or false
+        self:SetAlpha(self.enabled and 1 or 0.45)
+        if not self.enabled then self:ClearFocus() end
+    end
     return eb
 end
 
@@ -306,6 +320,15 @@ function V.Tree(parent, left, top, bottomPad, width)
             b:SetScript("OnClick", function()
                 if b.fn then b.fn() end
             end)
+            -- the tooltip names the action (set in Paint)
+            b:SetScript("OnEnter", function(self)
+                if self.tip and GameTooltip then
+                    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+                    GameTooltip:AddLine(self.tip)
+                    GameTooltip:Show()
+                end
+            end)
+            b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
             row.acts[k] = b
         end
         row:SetScript("OnClick", function()
@@ -327,11 +350,13 @@ function V.Tree(parent, left, top, bottomPad, width)
             if a then
                 b:Show()
                 b.fn = a.fn
-                if a.icon then
-                    b.tex:SetTexture(a.icon); b.tex:Show(); b.label:SetText("")
+                if a.atlas or a.icon then
+                    if a.atlas then b.tex:SetAtlas(a.atlas) else b.tex:SetTexture(a.icon) end
+                    b.tex:Show(); b.label:SetText("")
                 else
                     b.tex:Hide(); b.label:SetText(a.label or "")
                 end
+                b.tip = a.tip
             else
                 b:Hide()
             end

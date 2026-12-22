@@ -83,12 +83,24 @@ local function HasBoxText(f, text)
     return false
 end
 ns.kit:Refresh()
-truthy("price box shows it", HasBoxText(sellPage, ns.PriceInput(ns.Undercut(1500))))
+-- the price is typed in three boxes: gold, silver, copper
+local undercut = ns.Undercut(1500)
+truthy("gold box shows it", HasBoxText(sellPage, tostring(math.floor(undercut / 10000))))
+truthy("silver box shows it", HasBoxText(sellPage, tostring(math.floor(undercut % 10000 / 100))))
+truthy("copper box shows it", HasBoxText(sellPage, tostring(undercut % 100)))
 truthy("status names the competing price", HasText(sellPage, "Competing price"))
 ns.DraftSetHours(2)
 eq("duration set to 2 hours", ns.drafts[2589].hours, 2)
 ns.kit:Refresh()
-truthy("draft shows the chosen duration", HasText(sellPage, "Duration: 2 h"))
+local function ButtonNamed(f, label)
+    if f.kind == "Button" and f.label and f.label.text == label then return f end
+    for _, c in ipairs({ f:GetChildren() }) do
+        local r = ButtonNamed(c, label)
+        if r then return r end
+    end
+    return nil
+end
+truthy("draft shows the chosen duration", ButtonNamed(sellPage, "2 h") and ButtonNamed(sellPage, "2 h").marked == true)
 truthy("draft panel shows the item name", HasText(sellPage, "Linen Cloth"))
 
 -- every page is inside the panel, at its real size; every shown element of it is too
@@ -136,6 +148,13 @@ ns.SearchFor("linen", function() end)
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 ns.kit:Refresh()
 truthy("buy result row shown", HasText(ns.GetPages().buy, "Item 2589"))
+local function HasIcon(f, path)
+    if f.kind == "Texture" and f.texture == path then return true end
+    for _, c in ipairs({ f:GetChildren() }) do if HasIcon(c, path) then return true end end
+    for _, r in ipairs({ f:GetRegions() }) do if HasIcon(r, path) then return true end end
+    return false
+end
+truthy("buy row shows the item icon", HasIcon(ns.GetPages().buy, "Interface\\Icons\\INV_Fabric_Linen_01"))
 truthy("buy page still inside the panel", FAKEUI.InPanel(ns.GetPages().buy, panel))
 
 -- Buy lists from the tab, standalone window hidden: create, search the list, edit a term, delete
@@ -161,6 +180,20 @@ local function ClickRow(page, pred)
     local r = walk(page)
     truthy("row found", r ~= nil)
     r.scripts.OnClick(r)
+end
+-- Presses an icon action of the sidebar, found by its tooltip text.
+local function PressTip(page, tip)
+    local function walk(f)
+        if f.tip == tip and f.kind == "Button" then return f end
+        for _, c in ipairs({ f:GetChildren() }) do
+            local r = walk(c)
+            if r then return r end
+        end
+        return nil
+    end
+    local b = walk(page)
+    truthy("icon action '" .. tip .. "' exists", b ~= nil)
+    b.scripts.OnClick(b)
 end
 local function Press(page, label)
     local b = FindButton(page, label)
@@ -198,7 +231,7 @@ ns.kit:Refresh()
 truthy("list results shown", HasText(buyPage, "Item 2589"))
 truthy("recent search recorded", HasText(buyPage, "Recent Searches"))
 -- edit the term: the box is loaded, changed, saved
-Press(buyPage, "Edit")
+PressTip(buyPage, "Edit term")
 local editBox = FindBox(buyPage, "linen")
 truthy("term loaded for editing", editBox ~= nil)
 editBox:SetText("linen cloth")
@@ -258,12 +291,10 @@ ns.CharState().owned = { { auctionID = 1, itemID = 2589, name = "Linen Cloth" } 
 ns.kit:Refresh()
 eq("icon state: listed when one of my auctions has the item", FindCell(sellNow, 2589).stateName, "listed")
 ns.CharState().owned = {}
--- quantity: the + and - buttons step the box, bounded by the stack (4 here)
+-- quantity: Max fills the box with the stack (4 here)
 FindCell(sellNow, 2589).scripts.OnClick(FindCell(sellNow, 2589))
-for _ = 1, 6 do Press(sellNow, "+") end
-truthy("quantity stops at the stack size", HasBoxText(sellNow, "4"))
-for _ = 1, 6 do Press(sellNow, "-") end
-truthy("quantity stops at 1", HasBoxText(sellNow, "1"))
+Press(sellNow, "Max")
+truthy("quantity is the stack size", HasBoxText(sellNow, "4"))
 
 -- The game's panel can be narrower than the pages (about 940 px): the stage shrinks to the width, so the
 -- right-hand controls stay inside. The fake ignores scale, so the check maps each rectangle by hand.
@@ -290,25 +321,24 @@ truthy("wide panel: no shrink", ns.AHStageFrame():GetScale() == 1)
 
 -- The typed price feeds the total and the deposit (it used to be read with tonumber, so "93c" gave nothing)
 -- the price box is the 150 px edit box (the quantity box is 80 px)
-local function FindPriceBox(f)
-    if f.kind == "EditBox" and f.w == 150 then return f end
-    for _, c in ipairs({ f:GetChildren() }) do
-        local found = FindPriceBox(c)
-        if found then return found end
-    end
-    return nil
+-- the buyout price is three boxes (gold 80 px, silver and copper 50 px), in creation order
+local function PriceBoxes(f, out)
+    out = out or {}
+    if f.kind == "EditBox" and (f.w == 80 or f.w == 50) then out[#out + 1] = f end
+    for _, c in ipairs({ f:GetChildren() }) do PriceBoxes(c, out) end
+    return out
 end
 ns.AHSelect("sell")
-local priceBox = FindPriceBox(ns.GetPages().sell)
-truthy("sell has a price box", priceBox ~= nil)
-if priceBox then
+local boxes = PriceBoxes(ns.GetPages().sell)
+truthy("sell has the three price boxes", #boxes == 3)
+if #boxes == 3 then
     ns.kit:Refresh()          -- the boxes are filled from the draft first, as in the game
-    priceBox:SetText("93c")
-    priceBox.userEdit = true
+    boxes[1]:SetText("0"); boxes[2]:SetText("0"); boxes[3]:SetText("93")
+    boxes[3].userEdit = true
     ns.kit:Refresh()
     ns.kit:Refresh()
-    truthy("total reads the typed price", HasText(ns.GetPages().sell, "Total of the posting: ") and not HasText(ns.GetPages().sell, "enter a price"))
-    truthy("deposit reads the typed price", not HasText(ns.GetPages().sell, "Deposit: enter a price"))
+    truthy("total reads the typed price", HasText(ns.GetPages().sell, "Total Price") and not HasText(ns.GetPages().sell, "enter a price"))
+    truthy("deposit reads the typed price", not HasText(ns.GetPages().sell, "enter a price to read it"))
 end
 
 -- The prefill follows the latest search; an own listing that is the lowest is matched, not undercut
@@ -350,9 +380,9 @@ ns.kit:Refresh()
 local postBtn = FindButton(ns.GetPages().sell, "Post")[1]
 truthy("Post button exists on the sell page", postBtn ~= nil)
 truthy("Post button inside the 940 px panel", postBtn and InsideAt(postBtn, k940))
-local priceBox2 = FindPriceBox(ns.GetPages().sell)
-priceBox2:SetText("1000")
-priceBox2.userEdit = true
+local pb = PriceBoxes(ns.GetPages().sell)   -- 1000 copper: 0 gold, 10 silver, 0 copper
+pb[1]:SetText("0"); pb[2]:SetText("10"); pb[3]:SetText("0")
+pb[3].userEdit = true
 ns.kit:Refresh()
 ns.DraftSetHours(2)
 ns.kit:Refresh()

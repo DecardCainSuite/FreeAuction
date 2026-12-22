@@ -180,6 +180,11 @@ local function DeleteSelected()
     kit:Refresh()
 end
 
+-- Icons of the sidebar actions. The loupe is the game's search atlas (Auctionator's list sidebar uses it on
+-- Forever); the pen is the game's public-note icon: to check in game, the action has a tooltip either way.
+local ICON_EDIT = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
+local ICON_FIND = "common-search-magnifyingglass"
+
 local function SearchTerm(t)
     ns.SearchFor(t, function(ok, msg) BuyNote(msg); kit:Refresh() end)
 end
@@ -203,12 +208,12 @@ local function RenderBuy()
                 onClick = function() buyListSel = l; l.open = not l.open; kit:Refresh() end,
                 actions = {
                     { icon = V.ICON_DELETE, fn = function() buyListSel = l; DeleteSelected() end },
-                    { label = "Rename", fn = function()
+                    { icon = ICON_EDIT, tip = "Rename list", fn = function()
                         buyListSel = l
                         buyNameBox:SetText(l.name)
                         BuyNote("Type the new name, then press Rename.")
                         kit:Refresh() end },
-                    { label = "Find", fn = function()
+                    { atlas = ICON_FIND, tip = "Search this list", fn = function()
                         buyListSel = l
                         ns.SearchTerms(l.name, l.terms, function(ok, msg) BuyNote(msg); kit:Refresh() end)
                     end } } }
@@ -216,12 +221,12 @@ local function RenderBuy()
                 for ti, t in ipairs(l.terms) do
                     rows[#rows + 1] = { text = "\"" .. t .. "\"", color = V.C.dim, indent = 1,
                         actions = {
-                            { label = "Edit", fn = function()
+                            { icon = ICON_EDIT, tip = "Edit term", fn = function()
                                 buyEditing = { list = l, index = ti }
                                 buyFindBox:SetText(t)
                                 BuyNote("Change the term, then press Save term.")
                                 kit:Refresh() end },
-                            { label = "Find", fn = function() SearchTerm(t) end } } }
+                            { atlas = ICON_FIND, tip = "Search this term", fn = function() SearchTerm(t) end } } }
                 end
             end
         end
@@ -422,15 +427,37 @@ local function BuildBuy(p)
     buyStatus:SetJustifyH("LEFT")
 end
 
--- ------------------------------------------------------------ SELL
--- As Auctionator: the bag items by category, as icons. A click chooses one; its competing price is
--- searched at once and the price is filled in one copper under the lowest. Then duration, quantity,
--- deposit and Post, or Post and Skip down the posting list.
-local ICON_FALLBACK = "Interface\\Icons\\INV_Misc_QuestionMark"
-local CELL, CELL_GAP, GRID_COLS = 40, 6, 10
-local sellPanel = {}
+-- ------------------------------------------------------------ SELL (the game's look, see AHView.lua)
+-- Left: the bag items by category, as icons with their count. Right: the chosen item (icon, name in its
+-- quality colour), quantity with Max, buyout price in gold, silver and copper, duration, deposit and Post,
+-- then the current prices of the item. Logic unchanged: the competing price is searched at once and the
+-- price is filled one copper under it; then Post, or Post and Skip down the posting list.
+local V = ns.V
+local CELL, CELL_GAP, GRID_COLS = 40, 6, 8
+local RX = 440                              -- left edge of the right column
+local sellPanel = { hour = {} }
 local sellPage, sellEmpty
-local sellCells, sellHeads = {}, {}   -- pooled icon buttons and category labels
+local sellCells, sellHeads = {}, {}         -- pooled icon buttons and category labels
+local sellBoxes = {}                        -- gold, silver and copper boxes of the buyout price
+
+-- The buyout price is typed in three boxes. GetText and SetText keep the text form of the draft code
+-- ("12g 5s 30c"), so the price logic is the same as before.
+sellPriceBox = {}
+function sellPriceBox:GetText()
+    local g, s, c = sellBoxes.g:GetText(), sellBoxes.s:GetText(), sellBoxes.c:GetText()
+    if g == "" and s == "" and c == "" then return "" end
+    return ("%dg %ds %dc"):format(tonumber(g) or 0, tonumber(s) or 0, tonumber(c) or 0)
+end
+function sellPriceBox:SetText(t)
+    local copper = ns.ParsePrice(t or "")
+    if not copper then
+        sellBoxes.g:SetText(""); sellBoxes.s:SetText(""); sellBoxes.c:SetText("")
+        return
+    end
+    sellBoxes.g:SetText(tostring(math.floor(copper / 10000)))
+    sellBoxes.s:SetText(tostring(math.floor(copper % 10000 / 100)))
+    sellBoxes.c:SetText(tostring(copper % 100))
+end
 
 -- The lowest price of an item among the last browse results (rows without a price left out).
 -- The cheapest row of the last search for this item (price above 0), or nil.
@@ -464,8 +491,8 @@ end
 -- Category and icon of an item, from the client's item info (a fallback when the client has no answer).
 local function CategoryOf(r)
     local ok, _, itemType, _, _, icon = pcall(C_Item.GetItemInfoInstant, r.link)
-    if not ok then return "Other", ICON_FALLBACK end
-    return itemType or "Other", icon or ICON_FALLBACK
+    if not ok then return "Other", V.FALLBACK_ICON end
+    return itemType or "Other", icon or V.FALLBACK_ICON
 end
 
 -- Reuses the pooled widgets: make(i) creates the i-th one the first time it is needed.
@@ -486,6 +513,9 @@ local function NewCell(page)
     b.mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
     b.mark:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 0, 0)
     b.mark:SetHeight(4)
+    -- the count of the stack, bottom right, as the game shows it
+    b.count = V.Text(b, 12, V.C.text, "OVERLAY")
+    b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -3, 4)
     b:SetScript("OnClick", function(self) SelectItem(self.itemID) end)
     -- hovering shows the name, the state and the planned price
     b:SetScript("OnEnter", function(self)
@@ -562,9 +592,9 @@ local function RenderSell()
     local y, ci, hi = -58, 0, 0
     for _, cat in ipairs(cats) do
         hi = hi + 1
-        local head = Pooled(sellHeads, hi, function() return kit:Text(sellPage, 11, C.accent) end)
+        local head = Pooled(sellHeads, hi, function() return V.Text(sellPage, 11, V.C.gold) end)
         head:ClearAllPoints()
-        head:SetPoint("TOPLEFT", sellPage, "TOPLEFT", 18, y)
+        head:SetPoint("TOPLEFT", sellPage, "TOPLEFT", 12, y)
         head:SetText(string.upper(cat))
         head:Show()
         local top = y - 22
@@ -576,6 +606,7 @@ local function RenderSell()
                 local cell = Pooled(sellCells, ci, function() return NewCell(sellPage) end)
                 cell.itemID = r.itemID
                 cell.icon:SetTexture(r.icon)
+                cell.count:SetText((r.count or 1) > 1 and tostring(r.count) or "")
                 local st = StateOf(r)
                 local planned = ns.GetDraft(r).price
                 cell.stateName = st
@@ -583,7 +614,7 @@ local function RenderSell()
                 cell.tip = r.name .. "  -  " .. STATE_LABEL[st] .. "  -  planned: " .. (planned and ns.Money(planned) or "not set")
                 cell:SetAlpha(st == "ignored" and 0.4 or 1)
                 cell:ClearAllPoints()
-                cell:SetPoint("TOPLEFT", sellPage, "TOPLEFT", 18 + colN * (CELL + CELL_GAP), yy)
+                cell:SetPoint("TOPLEFT", sellPage, "TOPLEFT", 12 + colN * (CELL + CELL_GAP), yy)
                 cell:Show()
             end
         end
@@ -598,10 +629,14 @@ local function RenderSell()
     local row = sellRowSel and seen[sellRowSel]
     for _, p in pairs(sellPanel) do if p.SetShown then p:SetShown(row ~= nil) end end
     if not row then sellStatus:SetText(#items > 0 and "Choose an item from the bags." or ""); return end
+    for h, b in pairs(sellPanel.hour) do b:Mark(false) end
     local d = ns.GetDraft(row)
     local low = LowPrice(row.itemID)
-    sellPanel.name:SetText(row.name .. (row.commodity and "  (commodity, posted per unit)" or "  (single item)"))
-    sellPanel.ref:SetText("Lowest price: " .. (low and ns.Money(low) or "none yet, use Search price"))
+    local icon, quality = V.ItemInfo(row.itemID)
+    sellPanel.icon:SetTexture(icon)
+    sellPanel.name:SetText(row.name)
+    sellPanel.name:SetTextColor(V.QualityColor(quality))
+    sellPanel.ref:SetText((row.commodity and "Posted per unit" or "Single item") .. "  -  lowest price: " .. (low and ns.Money(low) or "none yet, use Search price"))
     sellPanel.ignore.label:SetText(ns.shopIgnore and ns.shopIgnore[row.itemID] and "Include item" or "Ignore item")
     -- the boxes are filled when another item is chosen; while it stays chosen, what the player typed is kept
     if sellPriceBox.forItem ~= sellRowSel then
@@ -611,20 +646,19 @@ local function RenderSell()
     end
     local qty = row.commodity and math.min(tonumber(sellQtyBox:GetText()) or d.qty, row.count) or 1
     sellQtyBox:SetEnabled(row.commodity == true)
-    sellPanel.qtyLess:SetEnabled(row.commodity == true)
-    sellPanel.qtyMore:SetEnabled(row.commodity == true)
-    sellPanel.hours:SetText(("Duration: %d h"):format(d.hours))
+    sellPanel.max:SetEnabled(row.commodity == true)
+    for h, b in pairs(sellPanel.hour) do b:Mark(d.hours == h) end
     local price = ns.ParsePrice(sellPriceBox:GetText())
     local total = price and ns.DraftTotal(row.commodity, price, qty) or nil
-    sellPanel.total:SetText("Total of the posting: " .. (total and ns.Money(total) or "enter a price"))
+    sellPanel.total:SetText(total and V.Coins(total) or "enter a price")
     -- deposit as the game computes it for these values
     if price and ns.ValidDuration(d.hours) then
         local dep, why = ns.API.Deposit(row.bag, row.slot, row.commodity == true, d.hours, qty)
-        sellPanel.deposit:SetText("Deposit (from the game): " .. (dep and ns.Money(dep) or ("unavailable: " .. tostring(why))))
+        sellPanel.deposit:SetText(dep and V.Coins(dep) or ("unavailable: " .. tostring(why)))
         local warn = dep and total and ns.DepositTooHigh(dep, total)
         sellPanel.warn:SetText(warn and "Warning: the deposit is more than the net proceeds of this posting." or "")
     else
-        sellPanel.deposit:SetText("Deposit: enter a price to read it.")
+        sellPanel.deposit:SetText("enter a price to read it")
         sellPanel.warn:SetText("")
     end
     local lowest = LowPrice(row.itemID)
@@ -640,6 +674,19 @@ local function RenderSell()
     sellPanel.skip:SetShown(cur ~= nil)
     sellPanel.stop:SetShown(cur ~= nil)
     sellPanel.post.label:SetText(cur and "Post" or "Post this item")
+
+    -- the current prices of the item: the rows of the last search for it, cheapest first
+    local cheap = {}
+    for _, r in ipairs(ns.shop and ns.shop.results or {}) do
+        if r.itemID == row.itemID then cheap[#cheap + 1] = r end
+    end
+    table.sort(cheap, function(a, b) return (a.price or 0) < (b.price or 0) end)
+    local rowsC = {}
+    for _, r in ipairs(cheap) do
+        rowsC[#rowsC + 1] = { cells = { r.price or 0, tostring(r.qty) },
+            selected = false }
+    end
+    sellPanel.current:Set(rowsC, "Search the price to see the current listings.")
 end
 
 local function ReadDraft(row)
@@ -652,7 +699,12 @@ end
 
 local function BuildSell(p)
     sellPage = p
-    Btn(p, "Post the list", 140, true, 18, -14, function()
+    local function At(obj, x, y)
+        obj:SetPoint("TOPLEFT", p, "TOPLEFT", x, y)
+        return obj
+    end
+    -- top: the posting list, its status line
+    At(V.Button(p, "Post the list", 140, 24, function()
         local ids = {}
         local seen = {}
         for _, r in ipairs(ns.API.BagItems()) do
@@ -663,65 +715,90 @@ local function BuildSell(p)
         local ok, why = ns.QueueStart(ids)
         sellStatus:SetText(ok and "Posting list started: Post or Skip each item." or why)
         kit:Refresh()
-    end)
-    sellStatus = kit:Text(p, 12, C.dim)
-    sellStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 176, -22)
-    sellStatus:SetWidth(700)
-    sellEmpty = kit:Text(p, 12, C.dim)
-    sellEmpty:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -58)
-    sellEmpty:SetWidth(460)
+    end, true), 12, -12)
+    sellStatus = At(V.Text(p, 12, V.C.dim), 164, -18)
+    sellStatus:SetWidth(760)
+    sellEmpty = At(V.Text(p, 12, V.C.dim), 12, -58)
+    sellEmpty:SetWidth(400)
 
-    local x = 560
-    sellPanel.name = Label(p, "", x, -58, 14, C.text)
-    sellPanel.ref = Label(p, "", x, -80, 12, C.dim)
-    Label(p, "Price (12g 5s 30c, or copper)", x, -110, 12, C.dim)
-    sellPriceBox = Input(p, 150, x, -128)
-    -- a price typed by the player is kept when another search runs
-    sellPriceBox:HookScript("OnTextChanged", function(_, userInput)
-        local d = userInput and sellRowSel and ns.drafts and ns.drafts[sellRowSel]
-        if d then d.typed = true end
-    end)
-    sellPanel.search = Btn(p, "Search price", 150, false, x + 160, -128, function()
+    -- right column: the item
+    sellPanel.icon = p:CreateTexture(nil, "ARTWORK")
+    sellPanel.icon:SetSize(40, 40)
+    sellPanel.icon:SetPoint("TOPLEFT", p, "TOPLEFT", RX, -12)
+    sellPanel.name = At(V.Text(p, 15, V.C.text), RX + 50, -12)
+    sellPanel.name:SetWidth(440)
+    sellPanel.ref = At(V.Text(p, 12, V.C.dim), RX + 50, -36)
+    sellPanel.ref:SetWidth(440)
+
+    -- quantity (commodities only), with Max
+    sellPanel.qtyLabel = At(V.Text(p, 13, V.C.gold), RX, -76)
+    sellPanel.qtyLabel:SetText("Quantity")
+    sellQtyBox = V.Input(p, 70, 24)
+    sellQtyBox:SetPoint("TOPLEFT", p, "TOPLEFT", RX + 96, -72)
+    sellPanel.max = At(V.Button(p, "Max", 56, 24, function()
+        local row = SelectedRow()
+        if not row or not row.commodity then return end
+        sellQtyBox:SetText(tostring(row.count))
+        kit:Refresh()
+    end), RX + 176, -72)
+
+    -- buyout price: three boxes, each with its coin
+    sellPanel.priceLabel = At(V.Text(p, 13, V.C.gold), RX, -112)
+    sellPanel.priceLabel:SetText("Buyout Price")
+    local function PriceBox(x, width, key, coin)
+        local box = V.Input(p, width, 24)
+        box:SetPoint("TOPLEFT", p, "TOPLEFT", x, -108)
+        box:SetText("")
+        box:SetScript("OnTextChanged", function(_, user)
+            local d = user and sellRowSel and ns.drafts and ns.drafts[sellRowSel]
+            if d then d.typed = true end
+        end)
+        sellBoxes[key] = box
+        local c = At(V.Text(p, 12, V.C.text), x + width + 4, -112)
+        c:SetText(("|TInterface\\MoneyFrame\\UI-%sIcon:14:14:2:0|t"):format(coin))
+        sellPanel[key .. "Box"] = box
+        sellPanel[key .. "Coin"] = c
+    end
+    PriceBox(RX + 96, 80, "g", "Gold")
+    PriceBox(RX + 200, 50, "s", "Silver")
+    PriceBox(RX + 278, 50, "c", "Copper")
+    sellPanel.search = At(V.Button(p, "Search price", 120, 24, function()
         local row
         for _, r in ipairs(SellItems()) do if r.itemID == sellRowSel then row = r break end end
         if row then SelectItem(row.itemID) end
-    end)
-    sellPanel.undercut = Btn(p, "1 c under the lowest", 150, false, x, -158, function()
+    end), RX + 350, -108)
+    sellPanel.undercut = At(V.Button(p, "1 c under", 120, 24, function()
         local low = LowPrice(sellRowSel)
-        if low then sellPriceBox:SetText(ns.PriceInput(ns.Undercut(low))) sellPriceBox.userEdit = true end
+        if low then sellPriceBox:SetText(ns.PriceInput(ns.Undercut(low))) end
         if sellRowSel and ns.drafts[sellRowSel] then ns.drafts[sellRowSel].typed = true end
         kit:Refresh()
-    end)
-    sellPanel.lowest = Btn(p, "At the lowest", 150, false, x + 160, -158, function()
-        local low = LowPrice(sellRowSel)
-        if low then sellPriceBox:SetText(ns.PriceInput(low)) sellPriceBox.userEdit = true end
-        if sellRowSel and ns.drafts[sellRowSel] then ns.drafts[sellRowSel].typed = true end
-        kit:Refresh()
-    end)
-    Label(p, "Quantity (one stack)", x, -194, 12, C.dim)
-    sellQtyBox = Input(p, 80, x, -212, "1")
-    local function StepQty(delta)
-        local row = SelectedRow()
-        if not row or not row.commodity then return end
-        local n = math.max(1, math.min((tonumber(sellQtyBox:GetText()) or 1) + delta, row.count))
-        sellQtyBox:SetText(tostring(n))
-        sellQtyBox.userEdit = true
-        kit:Refresh()
+    end), RX + 350, -138)
+
+    -- duration: one choice of three
+    sellPanel.durLabel = At(V.Text(p, 13, V.C.gold), RX, -150)
+    sellPanel.durLabel:SetText("Duration")
+    for i, h in ipairs({ 2, 8, 24 }) do
+        local b = At(V.Button(p, tostring(h) .. " h", 52, 24, function()
+            ns.DraftSetHours(h)
+            kit:Refresh()
+        end), RX + 96 + (i - 1) * 58, -146)
+        sellPanel.hour[h] = b
     end
-    sellPanel.qtyLess = Btn(p, "-", 28, false, x + 88, -212, function() StepQty(-1) end)
-    sellPanel.qtyMore = Btn(p, "+", 28, false, x + 120, -212, function() StepQty(1) end)
-    Btn(p, "2 h", 56, false, x, -248, function() ns.DraftSetHours(2) kit:Refresh() end)
-    Btn(p, "8 h", 56, false, x + 62, -248, function() ns.DraftSetHours(8) kit:Refresh() end)
-    Btn(p, "24 h", 56, false, x + 124, -248, function() ns.DraftSetHours(24) kit:Refresh() end)
-    sellPanel.hours = Label(p, "", x + 190, -252, 12, C.dim)
-    sellPanel.total = Label(p, "", x, -284, 13, C.text)
-    sellPanel.deposit = Label(p, "", x, -306, 12, C.dim)
-    sellPanel.warn = Label(p, "", x, -328, 12, C.accent)
-    sellPanel.pos = Label(p, "", x, -350, 12, C.dim)
-    sellPanel.queue = Label(p, "", x, -400, 12, C.accent)
-    sellPanel.skip = Btn(p, "Skip", 110, false, x, -424, function() ns.QueueSkip(); kit:Refresh() end)
-    sellPanel.stop = Btn(p, "Stop list", 110, false, x + 120, -424, function() ns.QueueStop(); kit:Refresh() end)
-    sellPanel.post = Btn(p, "Post", 140, true, x + 240, -424, function()
+
+    -- deposit, total, warnings
+    sellPanel.depLabel = At(V.Text(p, 13, V.C.gold), RX, -186)
+    sellPanel.depLabel:SetText("Deposit")
+    sellPanel.deposit = At(V.Text(p, 13, V.C.text), RX + 96, -186)
+    sellPanel.totLabel = At(V.Text(p, 13, V.C.gold), RX, -210)
+    sellPanel.totLabel:SetText("Total Price")
+    sellPanel.total = At(V.Text(p, 13, V.C.text), RX + 96, -210)
+    sellPanel.warn = At(V.Text(p, 12, V.C.bad), RX, -232)
+    sellPanel.warn:SetWidth(480)
+    sellPanel.pos = At(V.Text(p, 12, V.C.dim), RX, -252)
+    sellPanel.pos:SetWidth(480)
+
+    -- Post, Skip and Stop list
+    sellPanel.post = At(V.Button(p, "Post", 120, 26, function()
         local row
         for _, r in ipairs(SellItems()) do if r.itemID == sellRowSel then row = r break end end
         if not row then sellStatus:SetText("Choose an item first.") return end
@@ -734,15 +811,27 @@ local function BuildSell(p)
             kit:Refresh()
         end)
         kit:Refresh()
-    end)
-    sellPanel.ignore = Btn(p, "Ignore item", 150, false, x, -460, function()
+    end, true), RX + 300, -186)
+    sellPanel.queue = At(V.Text(p, 12, V.C.gold), RX, -276)
+    sellPanel.queue:SetWidth(280)
+    sellPanel.skip = At(V.Button(p, "Skip", 80, 24, function() ns.QueueSkip(); kit:Refresh() end), RX + 300, -212)
+    sellPanel.stop = At(V.Button(p, "Stop list", 80, 24, function() ns.QueueStop(); kit:Refresh() end), RX + 384, -212)
+    sellPanel.ignore = At(V.Button(p, "Ignore item", 120, 24, function()
         if not sellRowSel then return end
         ns.shopIgnore = ns.shopIgnore or {}
         ns.shopIgnore[sellRowSel] = not ns.shopIgnore[sellRowSel] or nil
         kit:Refresh()
-    end)
+    end), RX + 300, -244)
+
+    -- current prices: the listings of the last search for this item
+    sellPanel.current = V.List(p, {
+        { label = "Buyout", w = 150, right = true, kind = "money" },
+        { label = "Available", w = 110, right = true },
+    }, RX, -300, 44)
     -- the panel stays hidden until an item is chosen
     for _, f in pairs(sellPanel) do if f.SetShown then f:SetShown(false) end end
+    for _, f in pairs(sellBoxes) do f:SetShown(false) end
+    sellQtyBox:SetShown(false)
 end
 
 -- Sets the duration of the selected item's draft (2, 8 or 24 hours).
