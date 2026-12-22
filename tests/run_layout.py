@@ -16,7 +16,7 @@ LIBS = ["Libs/LibStub/LibStub.lua", "Libs/LibFreeMedia-1.0/LibFreeMedia-1.0.lua"
         "Libs/LibAHTab-1-0/LibAHTab.lua"]
 # the addon files, in the order of FreeAuction.toc (the ones with an interface)
 SOURCES = ["Logic.lua", "Core.lua", "Api.lua", "Scan.lua", "Sales.lua", "Guard.lua", "Sell.lua",
-           "Shopping.lua", "Tooltip.lua", "UI.lua", "AHTab.lua"]
+           "Shopping.lua", "Tooltip.lua", "AHView.lua", "UI.lua", "AHTab.lua"]
 
 rt = LuaRuntime(unpack_returned_tuples=True)
 lua = rt.globals()

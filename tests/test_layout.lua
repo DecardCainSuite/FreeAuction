@@ -147,6 +147,21 @@ local function FindButton(f, label)
     end
     return nil
 end
+
+-- Clicks the row of a list whose data matches pred (the rows are clicked, as in the auction house).
+local function ClickRow(page, pred)
+    local function walk(f)
+        if f.data and f.data.onClick and pred(f.data) then return f end
+        for _, c in ipairs({ f:GetChildren() }) do
+            local r = walk(c)
+            if r then return r end
+        end
+        return nil
+    end
+    local r = walk(page)
+    truthy("row found", r ~= nil)
+    r.scripts.OnClick(r)
+end
 local function Press(page, label)
     local b = FindButton(page, label)
     truthy("button '" .. label .. "' exists", b ~= nil)
@@ -173,15 +188,15 @@ Press(buyPage, "New list")
 eq("list created", #ns.Shop().lists, 1)
 local termBox = FindBox(buyPage, nil) -- the search box, never typed in yet
 termBox:SetText("linen")
-Press(buyPage, "Add to list")
+Press(buyPage, "Add To List")
 eq("term added", ns.Shop().lists[1].terms[1], "linen")
 -- search the whole list: one browse query, its rows shown
-Press(buyPage, "Search list")
+Press(buyPage, "Find list")
 truthy("list search sent a query", #FAKE.sent >= 1)
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 ns.kit:Refresh()
 truthy("list results shown", HasText(buyPage, "Item 2589"))
-truthy("recent search recorded", HasText(buyPage, "Recent searches"))
+truthy("recent search recorded", HasText(buyPage, "Recent Searches"))
 -- edit the term: the box is loaded, changed, saved
 Press(buyPage, "Edit")
 local editBox = FindBox(buyPage, "linen")
@@ -190,16 +205,16 @@ editBox:SetText("linen cloth")
 Press(buyPage, "Save term")
 eq("term saved", ns.Shop().lists[1].terms[1], "linen cloth")
 -- delete takes two presses
-Press(buyPage, "Delete list")
+Press(buyPage, "Delete")
 eq("first press asks, list kept", #ns.Shop().lists, 1)
-Press(buyPage, "Confirm delete")
+Press(buyPage, "Confirm")
 eq("second press deletes the list", #ns.Shop().lists, 0)
 -- a commodity buy from the tab: the Buy button of a commodity row
 FAKE.ahList = { { itemKey = { itemID = 100 }, minPrice = 50, totalQuantity = 500 } }
 ns.SearchFor("ore", function() end)
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 ns.kit:Refresh()
-Press(buyPage, "Buy")
+ClickRow(buyPage, function(d) return d.cells[3] == "500" end)
 truthy("commodity purchase requested from the tab", HasText(buyPage, "Confirm the purchase in the game window."))
 truthy("buy page still inside the panel", FAKEUI.InPanel(buyPage, panel))
 
@@ -210,23 +225,23 @@ FAKE.bids = 0
 ns.SearchFor("gear", function() end)
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 ns.kit:Refresh()
-Press(buyPage, "Listings")
+ClickRow(buyPage, function(d) return d.cells[3] == "1" end)
 FAKE.fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589 })
 ns.kit:Refresh()
 truthy("listing shown", HasText(buyPage, "Item 2589"))
-Press(buyPage, "Select")
+ClickRow(buyPage, function(d) return type(d.cells[1]) == "number" and d.cells[2] == "1" end)
 -- the seller changes the price after the selection: the purchase is refused, nothing is bid
 FAKE.listings[1].buyoutAmount = 3500
-Press(buyPage, "Confirm purchase")
+Press(buyPage, "Buy Now")
 eq("no bid when the price changed", FAKE.bids, 0)
 truthy("refusal shows the new price", HasText(buyPage, "The price changed"))
 -- select again at the current price: the bid is sent
-Press(buyPage, "Back to results")
-Press(buyPage, "Listings")
+Press(buyPage, "Back")
+ClickRow(buyPage, function(d) return d.cells[3] == "1" end)
 FAKE.fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 2589 })
 ns.kit:Refresh()
-Press(buyPage, "Select")
-Press(buyPage, "Confirm purchase")
+ClickRow(buyPage, function(d) return type(d.cells[1]) == "number" and d.cells[2] == "1" end)
+Press(buyPage, "Buy Now")
 eq("bid sent at the current price", FAKE.bids, 1)
 truthy("purchase message shown", HasText(buyPage, "Purchase sent to the game"))
 
