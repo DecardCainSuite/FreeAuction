@@ -274,8 +274,9 @@ panel.scripts.OnSizeChanged(panel)
 truthy("wide panel: no shrink", ns.AHStageFrame():GetScale() == 1)
 
 -- The typed price feeds the total and the deposit (it used to be read with tonumber, so "93c" gave nothing)
+-- the price box is the 150 px edit box (the quantity box is 80 px)
 local function FindPriceBox(f)
-    if f.GetText and f.SetText and f.userEdit ~= nil or (f.GetText and f.SetText and f.isEditBox) then return f end
+    if f.kind == "EditBox" and f.w == 150 then return f end
     for _, c in ipairs({ f:GetChildren() }) do
         local found = FindPriceBox(c)
         if found then return found end
@@ -295,4 +296,78 @@ if priceBox then
     truthy("deposit reads the typed price", not HasText(ns.GetPages().sell, "Deposit: enter a price"))
 end
 
+-- The prefill follows the latest search; an own listing that is the lowest is matched, not undercut
+local function Reprice(rows)
+    FAKE.ahList = rows
+    cell.scripts.OnClick(cell)
+    FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+end
+ns.drafts[2589] = nil
+Reprice({ { itemKey = { itemID = 2589 }, minPrice = 1500, totalQuantity = 30, containsOwnerItem = true } })
+eq("own listing is the lowest: same price", ns.drafts[2589].price, 1500)
+truthy("status says the own listing is matched", HasText(sellPage, "Your own listing is the lowest"))
+Reprice({ { itemKey = { itemID = 2589 }, minPrice = 1200, totalQuantity = 30 } })
+eq("a new search moves the price with the market", ns.drafts[2589].price, ns.Undercut(1200))
+ns.drafts[2589].price = 900
+ns.drafts[2589].typed = true
+Reprice({ { itemKey = { itemID = 2589 }, minPrice = 1100, totalQuantity = 30 } })
+eq("a typed price is kept by a new search", ns.drafts[2589].price, 900)
+ns.drafts[2589].typed = nil
+
+-- At 940 px the panel is narrower than the 980 design: the stage shrinks, and the Post button, the
+-- Buy row buttons stay inside. A click on Post sends the price, quantity and duration on screen.
+AuctionHouseFrame:SetSize(940, 700)
+panel.scripts.OnSizeChanged(panel)
+local k940 = ns.AHStageFrame():GetScale()
+local function InsideAt(f, k)
+    if not FAKEUI.Visible(f) then return true end
+    local r, p = FAKEUI.Rect(f), FAKEUI.Rect(panel)
+    return p.l + (r.r - p.l) * k <= p.r + 0.5 and p.b <= r.b + 0.5
+end
+local function FindButton(f, text, out)
+    out = out or {}
+    if f.kind == "Button" and f.label and (f.label.text == text or (text == "Post" and f.label.text == "Post this item")) then out[#out + 1] = f end
+    for _, c in ipairs({ f:GetChildren() }) do FindButton(c, text, out) end
+    return out
+end
+ns.AHSelect("sell")
+ns.kit:Refresh()
+local postBtn = FindButton(ns.GetPages().sell, "Post")[1]
+truthy("Post button exists on the sell page", postBtn ~= nil)
+truthy("Post button inside the 940 px panel", postBtn and InsideAt(postBtn, k940))
+local priceBox2 = FindPriceBox(ns.GetPages().sell)
+priceBox2:SetText("1000")
+priceBox2.userEdit = true
+ns.kit:Refresh()
+ns.DraftSetHours(2)
+ns.kit:Refresh()
+local want = ns.drafts[2589]
+FAKE.calls.postedCommodity = nil
+if postBtn then postBtn.scripts.OnClick(postBtn) end
+local sent = FAKE.calls.postedCommodity or {}
+eq("Post sends the typed unit price", sent.unit, 1000)
+eq("Post sends the duration on screen", sent.hours, 2)
+eq("Post sends the quantity on screen", sent.qty, want.qty)
+
+AuctionHouseFrame:SetSize(1000, 700)
+panel.scripts.OnSizeChanged(panel)
+-- Buy at 940 px: the row buttons of a result are inside the panel
+local function AllButtons(f, out)
+    if f.kind == "Button" and f.label and FAKEUI.Visible(f) then out[#out + 1] = f end
+    for _, c in ipairs({ f:GetChildren() }) do AllButtons(c, out) end
+    return out
+end
+ns.AHSelect("buy")
+FAKE.ahList = { { itemKey = { itemID = 2589 }, minPrice = 1500, totalQuantity = 30 } }
+ns.SearchFor("linen", function() end)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+ns.kit:Refresh()
+local rowButtons = AllButtons(ns.GetPages().buy, {})
+truthy("buy row has buttons", #rowButtons > 0)
+local allIn = true
+for _, bt in ipairs(rowButtons) do if not InsideAt(bt, k940) then allIn = false end end
+truthy("every visible buy button is inside the 940 px panel", allIn)
+
+AuctionHouseFrame:SetSize(1000, 700)
+panel.scripts.OnSizeChanged(panel)
 print(("test_layout: %d checks"):format(passed))
