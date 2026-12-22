@@ -7,6 +7,7 @@
 local ADDON, ns = ...
 
 local TIMEOUT = 10          -- seconds without an answer from the game before an action is reported as failed
+local OWNED_CHECK = 12      -- after a timeout, seconds given to My auctions to answer before the posting is reported failed
 local frame = CreateFrame("Frame")
 
 ns.sell = {
@@ -58,6 +59,25 @@ function ns.GetDraft(row)
     return d
 end
 
+-- The number of my auctions for this item in the last read (the owned list).
+local function CountOwned(itemID)
+    local n = 0
+    for _, a in ipairs(ns.CharState().owned or {}) do
+        if a.itemID == itemID then n = n + 1 end
+    end
+    return n
+end
+
+-- A posting is confirmed: its draft leaves the window and done(true, ...) is called once.
+local function ConfirmPosting(w, auctionID)
+    ns.sell.waiting = nil
+    Log(("posting confirmed: %s x%d, auction %s"):format(w.row.name, w.qty, tostring(auctionID)))
+    ns.drafts[w.row.itemID] = nil
+    w.done(true, ("%s x%d posted at %s."):format(w.row.name, w.qty, ns.Money(w.price)), auctionID)
+    ns.RefreshOwned()
+    Changed()
+end
+
 -- Posts one draft. done(ok, message) is called once: when the game answers, or after TIMEOUT seconds.
 function ns.PostDraft(draft, done)
     done = done or function() end
@@ -89,15 +109,24 @@ function ns.PostDraft(draft, done)
     Log(("posting sent: %s x%d at %s, %d h"):format(row.name, qty, ns.Money(price), draft.hours))
 
     local token = {}
-    ns.sell.waiting = { token = token, draft = draft, row = row, qty = qty, price = price, done = done }
+    ns.sell.waiting = { token = token, draft = draft, row = row, qty = qty, price = price, done = done,
+                        before = CountOwned(row.itemID) }
     C_Timer.After(TIMEOUT, function()
-        if ns.sell.waiting and ns.sell.waiting.token == token then
-            local w = ns.sell.waiting
-            ns.sell.waiting = nil
-            local msg = "No answer from the game. Check My auctions before retrying, so the item is not posted twice."
-            Fail("PostItem", msg)
-            w.done(false, msg)
-            Changed()
+        local w = ns.sell.waiting
+        if w and w.token == token then
+            -- no creation event (commodities often send none): read My auctions and look for the new listing
+            w.verifying = true
+            Log("no creation event for the posting: reading My auctions to check it")
+            ns.RefreshOwned()
+            C_Timer.After(OWNED_CHECK, function()
+                if ns.sell.waiting == w then
+                    ns.sell.waiting = nil
+                    local msg = "No answer from the game. Check My auctions before retrying, so the item is not posted twice."
+                    Fail("PostItem", msg)
+                    w.done(false, msg)
+                    Changed()
+                end
+            end)
         end
     end)
     return true
@@ -317,6 +346,15 @@ frame:SetScript("OnEvent", function(_, event, a1, a2, a3)
             ns.sell.ownedWaiting = nil          -- the answer arrived: cancel the timeout
             state.owned = ns.API.OwnedList()
             state.ownedAt = time()
+            -- a posting waiting for its check: a new listing of the item confirms it
+            local w = ns.sell.waiting
+            if w and w.verifying and CountOwned(w.row.itemID) > w.before then
+                local newest
+                for _, a in ipairs(state.owned) do
+                    if a.itemID == w.row.itemID then newest = a end
+                end
+                ConfirmPosting(w, newest and newest.auctionID)
+            end
             Changed()
         elseif event == "MAIL_SUCCESS" then
             local c = ns.sell.claiming
