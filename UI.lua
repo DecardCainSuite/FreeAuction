@@ -24,7 +24,7 @@ ns.kit = kit
 
 local frame
 local pages = {}
-local salesView, scanInfo, hubPages, hubFrame, hubSalesView
+local salesView, scanInfo, scanLine, hubPages, hubFrame, hubSalesView
 local mineView = "all"
 local buyQtyBox, buyFindBox, newListBox, sellPriceBox, sellQtyBox, mineStatus, sellStatus, buyStatus, mailStatus
 local sellRowSel = nil
@@ -1125,6 +1125,44 @@ local function BuildSalesPage(p, k)
     return view
 end
 
+-- ------------------------------------------------------------ Sales page, auction house (the game's look)
+-- The same chart as the Free Hub page (UpdateChart), built from the shared elements of AHView.lua.
+local function BuildSalesAH(p)
+    local view = { bars = {}, days = {} }
+    V.Button(p, "Character: change", 170, 24, function() CycleChar(); kit:Refresh() end):SetPoint("TOPLEFT", p, "TOPLEFT", 12, -14)
+    V.Button(p, "Show sold / bought", 170, 24, function()
+        chartKind = chartKind == "sold" and "bought" or "sold"
+        kit:Refresh()
+    end):SetPoint("TOPLEFT", p, "TOPLEFT", 196, -14)
+    view.text = V.Text(p, 12, V.C.text)
+    view.text:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -50)
+    view.text:SetWidth(420)
+    view.text:SetJustifyV("TOP")
+    view.text:SetJustifyH("LEFT")
+    view.text:SetWordWrap(true)
+    local area = CreateFrame("Frame", nil, p)
+    area:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -54)
+    area:SetSize(480, 250)
+    local bg = area:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints()
+    bg:SetColorTexture(V.C.inset[1], V.C.inset[2], V.C.inset[3], 1)
+    local colW = 480 / CHART_DAYS
+    for i = 1, CHART_DAYS do
+        local bar = area:CreateTexture(nil, "ARTWORK")
+        bar:SetColorTexture(V.C.gold[1], V.C.gold[2], V.C.gold[3], 0.9)
+        bar:SetWidth(colW - 10)
+        bar:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", (i - 1) * colW + 5, 24)
+        bar:SetHeight(1)
+        view.bars[i] = bar
+        local lbl = V.Text(area, 10, V.C.dim)
+        lbl:SetPoint("TOP", area, "BOTTOMLEFT", (i - 1) * colW + colW / 2, -4)
+        view.days[i] = lbl
+    end
+    view.title = V.Text(p, 11, V.C.dim)
+    view.title:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -30)
+    return view
+end
+
 -- Each page is rendered on its own: an error in one page is recorded and does not stop the others.
 -- The error is shown in the chat, kept in the saved data, and passed to the game's error handler (BugJar).
 local function Safe(name, fn)
@@ -1149,27 +1187,35 @@ local function Build()
     BuildSell(pages.sell)
     BuildMine(pages.mine)
     BuildMail(pages.mail)
-    salesView = BuildSalesPage(pages.sales, kit)
+    salesView = BuildSalesAH(pages.sales)
 
-    -- Scan (unchanged: one button, one scan at a time)
+    -- Scan: one button, one scan at a time (nothing scans on its own)
     local p = pages.scan
-    local c = kit:Column(p)
-    c:Section("Price scan")
-    c:Hint("Open the auction house, then press Scan. One scan reads every listing once, a page at a time. Nothing scans on its own. Prices are the lowest seen per item, the last scan is kept for each realm.", true)
-    c:ButtonRow("Scan", {
-        { "Scan the auction house", function() ns.StartScan(); kit:Refresh() end, true, 240 },
-        { "Stop", function() ns.StopScan(); kit:Refresh() end, false, 110 },
-    })
-    c:Status("Scan", function() return ns.scanStatus or (ns.scanning and "Scan running..." or nil) end)
-    scanInfo = kit:Text(p, 12, C.dim)
-    scanInfo:SetPoint("TOPLEFT", p, "TOPLEFT", kit.PAD, -250)
-    scanInfo:SetPoint("RIGHT", p, "RIGHT", -kit.PAD, 0)
+    local title = V.Text(p, 13, V.C.gold)
+    title:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -14)
+    title:SetText("PRICE SCAN")
+    local hint = V.Text(p, 12, V.C.dim)
+    hint:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -40)
+    hint:SetWidth(880)
+    hint:SetWordWrap(true)
+    hint:SetJustifyH("LEFT")
+    hint:SetText("Open the auction house, then press Scan. One scan reads every listing once, a page at a time. Nothing scans on its own. Prices are the lowest seen per item, the last scan is kept for each realm.")
+    V.Button(p, "Scan the auction house", 240, 24, function() ns.StartScan(); kit:Refresh() end, true):SetPoint("TOPLEFT", p, "TOPLEFT", 12, -92)
+    V.Button(p, "Stop", 110, 24, function() ns.StopScan(); kit:Refresh() end):SetPoint("TOPLEFT", p, "TOPLEFT", 264, -92)
+    scanLine = V.Text(p, 12, V.C.text)
+    scanLine:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -130)
+    scanLine:SetWidth(880)
+    scanInfo = V.Text(p, 12, V.C.dim)
+    scanInfo:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -162)
+    scanInfo:SetWidth(880)
     scanInfo:SetJustifyH("LEFT")
     scanInfo:SetWordWrap(true)
-    scanInfo:SetHeight(120)
 
     kit:OnRefresh(function()
-        Safe("scan", function() if scanInfo then scanInfo:SetText(ns.ScanInfoText()) end end)
+        Safe("scan", function()
+            if scanLine then scanLine:SetText(ns.scanStatus or (ns.scanning and "Scan running..." or "")) end
+            if scanInfo then scanInfo:SetText(ns.ScanInfoText()) end
+        end)
         Safe("sales", function() if salesView then salesView.text:SetText(ns.SalesText()) end end)
         Safe("chart", function() if salesView then UpdateChart(salesView) end end)
         if pages.buy then Safe("buy", RenderBuy) end
