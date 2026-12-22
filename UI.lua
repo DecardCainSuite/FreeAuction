@@ -7,18 +7,24 @@ local UI = LibStub("LibFreeUI-1.0")
 local C = UI.C
 local MEDIA = "Interface\\AddOns\\" .. ADDON .. "\\Media\\"
 
-local kit = UI:New({ name = "FreeAuctionWindow", title = "Free Auction", sub = "Settings and profiles. Buy, sell and my auctions open in the auction house",
+-- The auction house pages (kit) and the Free Hub window (hubKit): separate windows, separate pages.
+local kit = UI:New({ name = "FreeAuctionWindow", title = "Free Auction", sub = "Buy, sell and my auctions open in the auction house",
                      addon = ADDON, icon = MEDIA .. "icon", circle = MEDIA .. "circle", shadow = MEDIA .. "shadow",
                      w = 980, h = 640 })
 kit.o.tabs = {
     { "buy", "Buy" }, { "sell", "Sell" }, { "mine", "My auctions" }, { "mail", "Mailbox" },
-    { "sales", "Sales" }, { "scan", "Scan" }, { "options", "Options" }, { "profiles", "Profiles" },
+    { "sales", "Sales" }, { "scan", "Scan" },
 }
+local hubKit = UI:New({ name = "FreeAuctionHubWindow", title = "Free Auction", sub = "Settings, profiles and sales. Buy, sell and my auctions open in the auction house",
+                        addon = ADDON, icon = MEDIA .. "icon", circle = MEDIA .. "circle", shadow = MEDIA .. "shadow",
+                        w = 980, h = 640 })
+hubKit.o.tabs = { { "options", "Options" }, { "profiles", "Profiles" }, { "sales", "Sales" } }
+ns.hubKit = hubKit
 ns.kit = kit
 
 local frame
 local pages = {}
-local salesText, scanInfo
+local salesView, scanInfo, hubPages, hubFrame, hubSalesView
 local mineView = "all"
 local buyQtyBox, buyFindBox, newListBox, sellPriceBox, sellQtyBox, mineStatus, sellStatus, buyStatus, mailStatus
 local sellRowSel = nil
@@ -795,8 +801,6 @@ end
 
 local salesChar = nil            -- nil = all characters, else a "name - realm" key
 local CHART_DAYS = 14
-local chartBars, chartDays, chartVals = {}, {}, {}
-local salesCharBtn, chartTitle
 local chartKind = "sold"         -- "sold" or "bought": what the chart counts
 
 -- Sales and purchases of the selected character, or of all characters.
@@ -828,30 +832,33 @@ local function CycleChar()
     salesChar = nil
 end
 
-local function UpdateChart()
+-- Each Sales page (auction house, Free Hub) has its own chart: view = { bars, days, title }.
+-- The choices (sold or bought, the character) are shared, so both pages show the same thing.
+local function UpdateChart(view)
     local sales, purchases = ScopeLists()
     local list = chartKind == "sold" and sales or purchases
-    chartTitle:SetText(chartKind == "sold" and "SOLD PER DAY, LAST 14 DAYS" or "BOUGHT PER DAY, LAST 14 DAYS")
+    view.title:SetText(chartKind == "sold" and "SOLD PER DAY, LAST 14 DAYS" or "BOUGHT PER DAY, LAST 14 DAYS")
     local per = {}
     for _, s in ipairs(list) do
         local k = date("%Y-%m-%d", s.time or 0)
         per[k] = (per[k] or 0) + (s.total or 0)
     end
-    local now, maxv = time(), 0
+    local now, maxv, vals = time(), 0, {}
     for i = 1, CHART_DAYS do
         local t = now - (CHART_DAYS - i) * 86400
-        local v = per[date("%Y-%m-%d", t)] or 0
-        chartVals[i] = v
-        if v > maxv then maxv = v end
-        chartDays[i]:SetText(date("%d/%m", t))
+        local val = per[date("%Y-%m-%d", t)] or 0
+        vals[i] = val
+        if val > maxv then maxv = val end
+        view.days[i]:SetText(date("%d/%m", t))
     end
     for i = 1, CHART_DAYS do
-        local h = maxv > 0 and math.max(1, chartVals[i] / maxv * 200) or 1
-        chartBars[i]:SetHeight(h)
+        local h = maxv > 0 and math.max(1, vals[i] / maxv * 200) or 1
+        view.bars[i]:SetHeight(h)
     end
 end
 
-local function BuildChart(p)
+local function BuildChart(p, k)
+    local view = { bars = {}, days = {} }
     local area = CreateFrame("Frame", nil, p)
     area:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -54)
     area:SetSize(480, 250)
@@ -865,44 +872,64 @@ local function BuildChart(p)
         bar:SetWidth(colW - 10)
         bar:SetPoint("BOTTOMLEFT", area, "BOTTOMLEFT", (i - 1) * colW + 5, 24)
         bar:SetHeight(1)
-        chartBars[i] = bar
-        local lbl = kit:Text(area, 10, C.dim)
+        view.bars[i] = bar
+        local lbl = k:Text(area, 10, C.dim)
         lbl:SetPoint("TOP", area, "BOTTOMLEFT", (i - 1) * colW + colW / 2, -4)
-        chartDays[i] = lbl
+        view.days[i] = lbl
     end
-    chartTitle = kit:Text(p, 11, C.muted)
-    chartTitle:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -30)
+    view.title = k:Text(p, 11, C.muted)
+    view.title:SetPoint("TOPLEFT", p, "TOPLEFT", 470, -30)
     Btn(p, "Show sold / bought", 160, false, 700, -14, function()
         chartKind = chartKind == "sold" and "bought" or "sold"
-        kit:Refresh()
+        k:Refresh()
     end)
+    return view
 end
+
+-- The Sales page: the text on the left, the days chart on the right, one character or all.
+local function BuildSalesPage(p, k)
+    Btn(p, "Character: change", 200, false, k.PAD, -14, function()
+        CycleChar(); k:Refresh()
+    end)
+    local text = k:Text(p, 12, C.text)
+    text:SetPoint("TOPLEFT", p, "TOPLEFT", k.PAD, -54)
+    text:SetWidth(420)
+    text:SetJustifyV("TOP")
+    text:SetJustifyH("LEFT")
+    text:SetWordWrap(true)
+    local view = BuildChart(p, k)
+    view.text = text
+    return view
+end
+
+-- Each page is rendered on its own: an error in one page is recorded and does not stop the others.
+-- The error is shown in the chat, kept in the saved data, and passed to the game's error handler (BugJar).
+local function Safe(name, fn)
+    local ok, err = pcall(fn)
+    if not ok then
+        local db = ns.Store()
+        db.errors = db.errors or {}
+        table.insert(db.errors, { time = time(), event = "page " .. name, err = tostring(err) })
+        if ns.LogAction then ns.LogAction(db, "page error " .. name .. ": " .. tostring(err), time()) end
+        ns.Print("|cffff4040Error|r on the " .. name .. " page: " .. tostring(err))
+        local handler = geterrorhandler and geterrorhandler()
+        if handler then pcall(handler, "FreeAuction " .. name .. ": " .. tostring(err)) end
+    end
+end
+
+-- ------------------------------------------------------------ auction house pages (AHTab.lua moves them)
 
 local function Build()
     pages = kit:Build()
     frame = kit.frame
-    local PAD = kit.PAD
     BuildBuy(pages.buy)
     BuildSell(pages.sell)
     BuildMine(pages.mine)
     BuildMail(pages.mail)
-
-    -- Sales: text on the left, days chart on the right, one character or all
-    local p = pages.sales
-    salesCharBtn = Btn(p, "Character: change", 200, false, PAD, -14, function()
-        CycleChar(); kit:Refresh()
-    end)
-    local sales = kit:Text(p, 12, C.text)
-    sales:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -54)
-    sales:SetWidth(420)
-    sales:SetJustifyV("TOP")
-    sales:SetJustifyH("LEFT")
-    sales:SetWordWrap(true)
-    salesText = sales
-    BuildChart(p)
+    salesView = BuildSalesPage(pages.sales, kit)
 
     -- Scan (unchanged: one button, one scan at a time)
-    p = pages.scan
+    local p = pages.scan
     local c = kit:Column(p)
     c:Section("Price scan")
     c:Hint("Open the auction house, then press Scan. One scan reads every listing once, a page at a time. Nothing scans on its own. Prices are the lowest seen per item, the last scan is kept for each realm.", true)
@@ -912,47 +939,16 @@ local function Build()
     })
     c:Status("Scan", function() return ns.scanStatus or (ns.scanning and "Scan running..." or nil) end)
     scanInfo = kit:Text(p, 12, C.dim)
-    scanInfo:SetPoint("TOPLEFT", p, "TOPLEFT", PAD, -250)
-    scanInfo:SetPoint("RIGHT", p, "RIGHT", -PAD, 0)
+    scanInfo:SetPoint("TOPLEFT", p, "TOPLEFT", kit.PAD, -250)
+    scanInfo:SetPoint("RIGHT", p, "RIGHT", -kit.PAD, 0)
     scanInfo:SetJustifyH("LEFT")
     scanInfo:SetWordWrap(true)
     scanInfo:SetHeight(120)
 
-    -- Options
-    p = pages.options
-    c = kit:Column(p)
-    local function P() return ns.P() end
-    c:Section("Low-price warning")
-    c:Hint("When you post an item below this share of the lowest price of the last scan, a warning is printed. It never blocks the posting.", true)
-    c:Slider("Threshold (% of the lowest price)", function() return P().threshold end,
-        function(v) P().threshold = math.floor(v); kit:Refresh() end,
-        { lo = 50, hi = 100, step = 1, min = 1, max = 100 })
-    c:Switch("Warning active", function() return P().guard end, function(v) P().guard = v; kit:Refresh() end)
-    c:Switch("Sound with the warning", function() return P().sound end, function(v) P().sound = v; kit:Refresh() end)
-    c:Switch("Warn when the deposit is above the net proceeds", function() return P().depWarn end, function(v) P().depWarn = v; kit:Refresh() end)
-    c:Section("Tooltips")
-    c:Hint("The lowest price of the last scan appears at the end of an item tooltip, with the age of the scan. Nothing is sent to the auction house for it.", true)
-
-    kit:ProfilesPage(pages.profiles, { mgr = function() return ns.profiles end, title = "Free Auction" })
-
-    -- Each page is rendered on its own: an error in one page is recorded and does not stop the others.
-    -- The error is shown in the chat, kept in the saved data, and passed to the game's error handler (BugJar).
-    local function Safe(name, fn)
-        local ok, err = pcall(fn)
-        if not ok then
-            local db = ns.Store()
-            db.errors = db.errors or {}
-            table.insert(db.errors, { time = time(), event = "page " .. name, err = tostring(err) })
-            if ns.LogAction then ns.LogAction(db, "page error " .. name .. ": " .. tostring(err), time()) end
-            ns.Print("|cffff4040Error|r on the " .. name .. " page: " .. tostring(err))
-            local handler = geterrorhandler and geterrorhandler()
-            if handler then pcall(handler, "FreeAuction " .. name .. ": " .. tostring(err)) end
-        end
-    end
     kit:OnRefresh(function()
         Safe("scan", function() if scanInfo then scanInfo:SetText(ns.ScanInfoText()) end end)
-        Safe("sales", function() if salesText then salesText:SetText(ns.SalesText()) end end)
-        Safe("chart", function() if chartBars[1] then UpdateChart() end end)
+        Safe("sales", function() if salesView then salesView.text:SetText(ns.SalesText()) end end)
+        Safe("chart", function() if salesView then UpdateChart(salesView) end end)
         if pages.buy then Safe("buy", RenderBuy) end
         if pages.sell then Safe("sell", RenderSell) end
         if pages.mine then Safe("mine", RenderMine) end
@@ -967,15 +963,45 @@ local function DoBuild() if not kit.frame then Build() end end
 -- The pages, for the auction house tab (AHTab.lua), which moves them into the auction house window.
 function ns.GetPages() DoBuild() return pages end
 
--- Options, Profiles and Sales are always shown. Buy, Sell, My auctions, Mailbox and Scan belong to the
--- auction house tab (AHTab.lua): shown while the auction house is open, and never in Free Hub, where the
--- window is embedded (its frame is not a child of UIParent).
-kit.o.tabShown = function(key)
-    if key == "options" or key == "profiles" or key == "sales" then return true end
-    if not (ns.AHIsOpen and ns.AHIsOpen()) then return false end
-    local inHub = kit.frame ~= nil and kit.frame:GetParent() ~= UIParent
-    return not inHub
+-- ------------------------------------------------------------ Free Hub window: Options, Profiles, Sales
+
+-- The Hub window has its own pages: they never leave it, and the auction house pages never leave the
+-- auction house. The code below uses hubKit (the local kit shadows the module one).
+local function BuildHub()
+    local kit = hubKit
+    hubPages = kit:Build()
+    hubFrame = kit.frame
+    local pages = hubPages
+    hubSalesView = BuildSalesPage(pages.sales, kit)
+
+    local p = pages.options
+    local c = kit:Column(p)
+    local function P() return ns.P() end
+    c:Section("Low-price warning")
+    c:Hint("When you post an item below this share of the lowest price of the last scan, a warning is printed. It never blocks the posting.", true)
+    c:Slider("Threshold (% of the lowest price)", function() return P().threshold end,
+        function(v) P().threshold = math.floor(v); kit:Refresh() end,
+        { lo = 50, hi = 100, step = 1, min = 1, max = 100 })
+    c:Switch("Warning active", function() return P().guard end, function(v) P().guard = v; kit:Refresh() end)
+    c:Switch("Sound with the warning", function() return P().sound end, function(v) P().sound = v; kit:Refresh() end)
+    c:Switch("Warn when the deposit is above the net proceeds", function() return P().depWarn end, function(v) P().depWarn = v; kit:Refresh() end)
+    c:Section("Tooltips")
+    c:Hint("The lowest price of the last scan appears at the end of an item tooltip, with the age of the scan. Nothing is sent to the auction house for it.", true)
+
+    kit:ProfilesPage(pages.profiles, { mgr = function() return ns.profiles end, title = "Free Auction" })
+
+    kit:OnRefresh(function()
+        Safe("sales", function() if hubSalesView then hubSalesView.text:SetText(ns.SalesText()) end end)
+        Safe("chart", function() if hubSalesView then UpdateChart(hubSalesView) end end)
+    end)
+    kit:Refresh()
+    hubFrame:HookScript("OnShow", function() kit:Refresh() end)
 end
+
+local function DoBuildHub() if not hubKit.frame then BuildHub() end end
+
+-- The auction house window: no standalone tabs, so the tab list only names the auction house pages.
+kit.o.tabShown = function() return true end
 
 -- LibFreeUI's Kit:Refresh runs the renderers only while its own window is shown. The pages also live in
 -- the auction house tab, where that window is hidden, so the renderers ran never and the pages stayed
@@ -986,23 +1012,23 @@ function kit:Refresh()
     if shown then for _, fn in ipairs(self.refreshers) do fn() end end
 end
 
--- Any change refreshes the pages: they live in the standalone window or in the auction house tab.
-ns.OnChanged = function() kit:Refresh() end
-ns.OnProfileChanged = function() kit:Refresh() end
+-- Any change refreshes the pages: they live in the auction house tab or in the Free Hub window.
+ns.OnChanged = function() kit:Refresh(); hubKit:Refresh() end
+ns.OnProfileChanged = function() kit:Refresh(); hubKit:Refresh() end
 
-local inHub = kit:RegisterHub("FreeAuction", DoBuild, function(show)
+hubKit:RegisterHub("FreeAuction", DoBuildHub, function(show)
     if ns.ApplyMinimapVisibility then ns.ApplyMinimapVisibility(show) end
 end)
 
 function ns.Toggle()
-    -- With the auction house open, the window is its tab (AHTab.lua).
+    -- With the auction house open, its tabs are the window (AHTab.lua); otherwise the Free Hub window.
     if ns.AHIsOpen and ns.AHIsOpen() then ns.AHSelect(); return end
-    kit:Toggle("FreeAuction", DoBuild)
+    hubKit:Toggle("FreeAuction", DoBuildHub)
 end
 
 function ns.Open(tab)
     if ns.AHIsOpen and ns.AHIsOpen() then ns.AHSelect(tab); return end
-    DoBuild()
-    if not (kit.frame and kit.frame:IsShown()) then ns.Toggle() end
-    if tab and kit.Select then kit:Select(tab) end
+    DoBuildHub()
+    if not (hubKit.frame and hubKit.frame:IsShown()) then ns.Toggle() end
+    if tab and hubKit.Select then hubKit:Select(tab) end
 end
