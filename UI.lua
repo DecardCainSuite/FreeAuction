@@ -351,12 +351,17 @@ local sellPage, sellEmpty
 local sellCells, sellHeads = {}, {}   -- pooled icon buttons and category labels
 
 -- The lowest price of an item among the last browse results (rows without a price left out).
-local function CompetingPrice(itemID)
-    local low
+-- The cheapest row of the last search for this item (price above 0), or nil.
+local function CheapestResult(itemID)
+    local best
     for _, r in ipairs(ns.shop and ns.shop.results or {}) do
-        if r.itemID == itemID and (r.price or 0) > 0 and (not low or r.price < low) then low = r.price end
+        if r.itemID == itemID and (r.price or 0) > 0 and (not best or r.price < best.price) then best = r end
     end
-    return low
+    return best
+end
+local function CompetingPrice(itemID)
+    local best = CheapestResult(itemID)
+    return best and best.price or nil
 end
 local function LowPrice(itemID)
     return CompetingPrice(itemID) or ns.LookupPrice(ns.RealmRecord(), itemID, time())
@@ -419,11 +424,19 @@ function SelectItem(itemID)
     for _, r in ipairs(SellItems()) do if r.itemID == itemID then row = r break end end
     if not row then return kit:Refresh() end
     ns.SearchFor(row.name, function(ok, msg)
+        -- an answer that arrives after the player chose another item must not fill this one
         if itemID ~= sellRowSel then return end
-        local low = CompetingPrice(itemID)
-        if ok and low then
-            ns.GetDraft(row).price = ns.Undercut(low)
-            sellStatus:SetText("Competing price: " .. ns.Money(low) .. ". Price filled in one copper under it.")
+        local best = CheapestResult(itemID)
+        if ok and best then
+            local d = ns.GetDraft(row)
+            -- the price follows the latest search, unless the player typed one; an own listing that is the
+            -- lowest is matched, not undercut
+            if not d.typed then d.price = best.own and best.price or ns.Undercut(best.price) end
+            if best.own then
+                sellStatus:SetText("Your own listing is the lowest at " .. ns.Money(best.price) .. ": same price proposed.")
+            else
+                sellStatus:SetText("Competing price: " .. ns.Money(best.price) .. ". Price filled in one copper under it.")
+            end
         else
             sellStatus:SetText(ok and "No competing listing found: set the price yourself." or tostring(msg))
         end
@@ -581,6 +594,11 @@ local function BuildSell(p)
     sellPanel.ref = Label(p, "", x, -80, 12, C.dim)
     Label(p, "Price (12g 5s 30c, or copper)", x, -110, 12, C.dim)
     sellPriceBox = Input(p, 150, x, -128)
+    -- a price typed by the player is kept when another search runs
+    sellPriceBox:HookScript("OnTextChanged", function(_, userInput)
+        local d = userInput and sellRowSel and ns.drafts and ns.drafts[sellRowSel]
+        if d then d.typed = true end
+    end)
     sellPanel.search = Btn(p, "Search price", 150, false, x + 160, -128, function()
         local row
         for _, r in ipairs(SellItems()) do if r.itemID == sellRowSel then row = r break end end
@@ -589,11 +607,13 @@ local function BuildSell(p)
     sellPanel.undercut = Btn(p, "1 c under the lowest", 150, false, x, -158, function()
         local low = LowPrice(sellRowSel)
         if low then sellPriceBox:SetText(ns.PriceInput(ns.Undercut(low))) sellPriceBox.userEdit = true end
+        if sellRowSel and ns.drafts[sellRowSel] then ns.drafts[sellRowSel].typed = true end
         kit:Refresh()
     end)
     sellPanel.lowest = Btn(p, "At the lowest", 150, false, x + 160, -158, function()
         local low = LowPrice(sellRowSel)
         if low then sellPriceBox:SetText(ns.PriceInput(low)) sellPriceBox.userEdit = true end
+        if sellRowSel and ns.drafts[sellRowSel] then ns.drafts[sellRowSel].typed = true end
         kit:Refresh()
     end)
     Label(p, "Quantity (one stack)", x, -194, 12, C.dim)

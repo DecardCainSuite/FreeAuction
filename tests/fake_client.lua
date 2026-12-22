@@ -147,5 +147,8 @@ C_AuctionHouse.PostItem = Count("PostItem", function(loc, hours, qty, bid, buyou
     FAKE.calls.postedBuyout = buyout
     return true
 end)
-C_AuctionHouse.PostCommodity = Count("PostCommodity", function(loc, hours, qty, unit) return true end)
+C_AuctionHouse.PostCommodity = Count("PostCommodity", function(loc, hours, qty, unit)
+    FAKE.calls.postedCommodity = { hours = hours, qty = qty, unit = unit }
+    return true
+end)
 C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = key.itemID == 100 } end

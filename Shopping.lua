@@ -64,7 +64,9 @@ local function BuildResults()
             local qty = tonumber(e.totalQuantity) or 0
             local name = (C_Item and C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(id))) or ("Item " .. id)
             out[#out + 1] = { itemID = id, name = name, price = price, qty = qty,
-                              commodity = IsCommodityKey(e.itemKey), key = e.itemKey }
+                              commodity = IsCommodityKey(e.itemKey), key = e.itemKey,
+                              -- the game says whether one of my own listings is in this row (Auctionator's test)
+                              own = e.containsOwnerItem and true or false }
         end
     end
     table.sort(out, function(a, b) return a.name < b.name end)
