@@ -71,7 +71,8 @@ end
 C_Item = {
     -- itemID, itemType, subType, equipLoc, icon: types and icons come from FAKE.itemTypes / FAKE.itemIcons
     GetItemInfoInstant = function(link)
-        local id = tonumber(tostring(link):match("item:(%d+)"))
+        -- the game takes an item id or an item link
+        local id = tonumber(link) or tonumber(tostring(link):match("item:(%d+)"))
         local types = FAKE.itemTypes or {}
         local icons = FAKE.itemIcons or {}
         return id, types[id] or "Miscellaneous", "", "", icons[id] or "Interface\\Icons\\INV_Misc_Bag_08"
