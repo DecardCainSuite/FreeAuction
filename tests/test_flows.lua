@@ -73,6 +73,7 @@ truthy("sell: refusal text shown", soldMsg:find("Not enough room", 1, true) ~= n
 sold, soldMsg = nil, nil
 ns.PostDraft({ itemID = 100, hours = 2, qty = 1, price = "2s" }, function(ok, msg) sold, soldMsg = ok, msg end)
 FAKE.runAllTimers(10)
+FAKE.runAllTimers(12)     -- My auctions had no answer for the check: reported
 eq("sell: timeout reported", sold, false)
 truthy("sell: timeout tells to check my auctions", soldMsg:find("My auctions", 1, true) ~= nil)
 
@@ -130,3 +131,25 @@ for _, e in ipairs(FreeAuctionDB.errors or {}) do
 end
 eq("flows: no Lua error recorded", luaErrors, 0)
 print(("test_flows: %d checks"):format(passed))
+
+-- SELL, no creation event (commodities often send none): the timeout reads My auctions, and a new
+-- listing of the item confirms the posting
+FAKE.owned = {}
+FAKE.bagItem = { link = "item:100", count = 5, commodity = true }
+local seen, seenMsg
+ns.PostDraft({ itemID = 100, hours = 2, qty = 1, price = "2s" }, function(ok, msg) seen, seenMsg = ok, msg end)
+FAKE.runAllTimers(10)
+eq("sell: still waiting after the timeout, while My auctions is read", seen, nil)
+FAKE.owned = { { auctionID = 8888, itemKey = { itemID = 100 }, quantity = 1 } }
+FAKE.fire("OWNED_AUCTIONS_UPDATED")
+eq("sell: confirmed by a new listing in My auctions", seen, true)
+truthy("sell: confirmation names the item", seenMsg and seenMsg:find("posted", 1, true) ~= nil)
+
+-- and without a new listing, it is reported as not confirmed
+FAKE.owned = {}
+seen, seenMsg = nil, nil
+ns.PostDraft({ itemID = 100, hours = 2, qty = 1, price = "2s" }, function(ok, msg) seen, seenMsg = ok, msg end)
+FAKE.runAllTimers(10)
+FAKE.fire("OWNED_AUCTIONS_UPDATED")
+FAKE.runAllTimers(12)
+eq("sell: no listing, reported as failed", seen, false)

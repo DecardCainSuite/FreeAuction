@@ -967,11 +967,14 @@ local function DoBuild() if not kit.frame then Build() end end
 -- The pages, for the auction house tab (AHTab.lua), which moves them into the auction house window.
 function ns.GetPages() DoBuild() return pages end
 
--- Standalone window: Options and Profiles always; the other pages only while the auction house is open
--- (they are then shown in its tab, see AHTab.lua).
+-- Options, Profiles and Sales are always shown. Buy, Sell, My auctions, Mailbox and Scan belong to the
+-- auction house tab (AHTab.lua): shown while the auction house is open, and never in Free Hub, where the
+-- window is embedded (its frame is not a child of UIParent).
 kit.o.tabShown = function(key)
-    if key == "options" or key == "profiles" then return true end
-    return (ns.AHIsOpen and ns.AHIsOpen()) and true or false
+    if key == "options" or key == "profiles" or key == "sales" then return true end
+    if not (ns.AHIsOpen and ns.AHIsOpen()) then return false end
+    local inHub = kit.frame ~= nil and kit.frame:GetParent() ~= UIParent
+    return not inHub
 end
 
 -- LibFreeUI's Kit:Refresh runs the renderers only while its own window is shown. The pages also live in

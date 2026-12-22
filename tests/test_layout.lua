@@ -370,4 +370,16 @@ truthy("every visible buy button is inside the 940 px panel", allIn)
 
 AuctionHouseFrame:SetSize(1000, 700)
 panel.scripts.OnSizeChanged(panel)
+-- Free Hub (window embedded, not under UIParent) shows only Options, Profiles and Sales
+local hubParent = CreateFrame("Frame", nil, UIParent)
+local realParent = ns.kit.frame:GetParent()
+ns.kit.frame:SetParent(hubParent)
+for _, k in ipairs({ "buy", "sell", "mine", "mail", "scan" }) do
+    truthy("hub does not show " .. k, not ns.kit.o.tabShown(k))
+end
+truthy("hub shows Options", ns.kit.o.tabShown("options"))
+truthy("hub shows Profiles", ns.kit.o.tabShown("profiles"))
+truthy("hub shows Sales", ns.kit.o.tabShown("sales"))
+ns.kit.frame:SetParent(realParent)
+truthy("auction house tab shows Buy", ns.kit.o.tabShown("buy"))
 print(("test_layout: %d checks"):format(passed))
