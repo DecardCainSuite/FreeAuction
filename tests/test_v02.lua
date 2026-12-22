@@ -1,4 +1,4 @@
--- Checks for the v0.2 pure logic (prices, undercut, deposit, shopping lists, returns, log).
+-- Checks for the v0.2 pure logic (prices, undercut, deposit, shopping lists, log).
 -- Run through tests/run_tests.py (global `ns` is the addon table).
 
 local passed = 0
@@ -99,20 +99,6 @@ eq("recent: at most ten", #shop.recent, 10)
 eq("recent: newest kept", shop.recent[1], "item12")
 ns.ShopRemember(shop, "")
 eq("recent: empty ignored", #shop.recent, 10)
-
--- ---------------------------------------------------------- returns (mailbox)
-local state = {}
-local r = ns.AddReturn(state, { auctionID = 77, itemID = 2589, name = "Lin de lin", quantity = 4, reason = "cancelled", time = 100 })
-check("return has key", r.key ~= nil)
-eq("one return stored", #state.returns, 1)
-local taken = ns.TakeReturn(state, r.key)
-eq("take returns the record", taken and taken.itemID, 2589)
-eq("take removes it", #state.returns, 0)
-eq("take unknown key gives nil", ns.TakeReturn(state, "nope"), nil)
-
-state = {}
-for i = 1, ns.MAX_RETURNS + 5 do ns.AddReturn(state, { auctionID = i, itemID = 1, time = i }) end
-eq("returns capped", #state.returns, ns.MAX_RETURNS)
 
 -- ---------------------------------------------------------- action log
 local db = {}

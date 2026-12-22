@@ -1,11 +1,13 @@
 ## Free Auction 0.2.0 (unreleased)
 
-- **Shopping**: shopping lists and a search of the auction house (filtered, one search at a time). Commodities can be bought from the list after the game's confirmation.
-- **Posting**: the bags list shows what can be sold. The price is prefilled one copper under the lowest scanned price, with quantity and duration (2, 8 or 24 hours). The deposit is shown before posting, and Skip and Post go through the list one item at a time.
-- **My auctions**: reads your current auctions, shows which are undercut, and cancels them. Cancelled items come back through the mailbox, and a Take button brings them into the bags.
-- **Equipment**: the Buy page lists the single auctions of an item (Listings). Pick one, then confirm: the price is read again before buying, and the purchase is refused if the auction changed or is yours.
-- **Window**: when the auction house is open, the window is a tab in it. Options and Profiles stay in the standalone window.
-- **Sales**: a character filter and a chart of sales per day for the last 14 days.
+- **New look**: every page of the auction house tab is rebuilt in the style of the Free suite, with panels, sortable tables, item icons, quality colors and coins. A line at the bottom always says what is going on.
+- **Buy**: shopping lists and recent searches on the left, results on the right with the gap to your last scan. Open an item to see its current offers, set the quantity and buy. Commodities go through the game's confirmation; for equipment the price is read again first, and the purchase is refused if it changed.
+- **Sell**: your bags by category, and the list of what is ready to post. An item shows its current offers, the deposit and what you receive. The price is set one copper under the lowest offer, and matches it when that offer is yours. "Post the list" goes through the items one by one with Post and Skip.
+- **My auctions**: your auctions with their position against the last scan, a filter for the undercut ones, and Cancel. A cancelled auction comes back through the game's mailbox.
+- **Sales**: what you sold or bought by character over 7, 14 or 30 days, with a chart per day and the list of operations. Also in Free Hub.
+- **Scan**: a progress bar, and the value of your bags at the scanned prices.
+- **Fixed**: stacks in My auctions were compared with the scan at a wrong price.
+- **Window**: when the auction house is open, the window is a tab in it. Options, Profiles and Sales stay in the standalone window.
 - **Diagnostics**: `/fah diag` prints the state of the auction house calls and the last actions and errors.
 
 ## Free Auction 0.1.0 (unreleased)

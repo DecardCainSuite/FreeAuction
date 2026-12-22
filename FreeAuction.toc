@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Free Auction
-## Notes: Auction house: shopping lists, a posting list to post at the lowest price, undercut check, mailbox returns and sales history per character. /fah
+## Notes: Auction house: shopping lists, a posting list to post at the lowest price, undercut check and sales history per character. /fah
 ## Category: Auction
 ## Author: DecardCain
 ## Version: 0.1.0
@@ -28,5 +28,10 @@ Shopping.lua
 Tooltip.lua
 AHView.lua
 UI.lua
+BuyPage.lua
+SellPage.lua
+MinePage.lua
+SalesPage.lua
+ScanPage.lua
 AHTab.lua
 Minimap.lua

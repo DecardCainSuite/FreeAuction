@@ -101,17 +101,15 @@ eq("mine: buyout read", ns.CharState().owned[1].buyout, 900)
 FAKE.printed = {}
 ns.RefreshOwned()
 FAKE.runAllTimers(10)
-truthy("mine: timeout reported", FAKE.printed[#FAKE.printed] and FAKE.printed[#FAKE.printed]:find("no answer", 1, true) ~= nil)
+truthy("mine: timeout reported", FAKE.printed[#FAKE.printed] and FAKE.printed[#FAKE.printed]:find("No answer", 1, true) ~= nil)
 
--- cancel: the game confirms with AUCTION_CANCELED, the item goes to the mailbox
+-- cancel: the game confirms with AUCTION_CANCELED, the item comes back by mail
 local cancelled, cancelMsg
-local returnsBefore = #ns.CharState().returns
 ns.CancelOwned(9001, function(ok, msg) cancelled, cancelMsg = ok, msg end)
 eq("cancel: CancelAuction called", FAKE.calls.CancelAuction, 1)
 FAKE.fire("AUCTION_CANCELED", 9001)
 eq("cancel: answered", cancelled, true)
-truthy("cancel: says the item is in the mailbox", cancelMsg:find("mailbox", 1, true) ~= nil)
-eq("cancel: one record added to the mailbox list", #ns.CharState().returns - returnsBefore, 1)
+truthy("cancel: says how the item comes back", cancelMsg:find("by mail", 1, true) ~= nil)
 
 -- cancel refused by the game: the error is shown, nothing waits
 FAKE.owned = { { auctionID = 9003, itemKey = { itemID = 102 }, quantity = 1, buyoutAmount = 50, timeLeftSeconds = 60 } }

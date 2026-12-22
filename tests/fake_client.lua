@@ -78,7 +78,12 @@ C_Item = {
         return id, types[id] or "Miscellaneous", "", "", icons[id] or "Interface\\Icons\\INV_Misc_Bag_08"
     end,
     GetItemLink = function(loc) return loc.link end,
-    GetItemInfo = function(link) return "Item " .. (tostring(link):match("item:(%d+)") or tostring(link)), link end,
+    -- name, link, quality: FAKE.itemNames and FAKE.itemQuality give real ones to the page images
+    GetItemInfo = function(link)
+        local id = tonumber(link) or tonumber(tostring(link):match("item:(%d+)"))
+        if FAKE.itemNames and FAKE.itemNames[id] then return FAKE.itemNames[id], link, FAKE.itemQuality[id] or 1 end
+        return "Item " .. (tostring(link):match("item:(%d+)") or tostring(link)), link, 1
+    end,
 }
 
 C_AuctionHouse = {
@@ -112,30 +117,34 @@ FAKE.owned = {}
 FAKE.cancelFails = nil
 Enum.ItemCommodityStatus = { Item = 1, Commodity = 2 }
 Enum.AuctionHouseSortOrder = Enum.AuctionHouseSortOrder or { Name = 0, Price = 1 }
+-- bag 0: the items of FAKE.bags ({ link, count, commodity, bound }), or the single FAKE.bagItem
+local function Slot(bag, slot)
+    if bag ~= 0 then return nil end
+    if FAKE.bags then return FAKE.bags[slot] end
+    return slot == 1 and FAKE.bagItem or nil
+end
 C_Container = {
-    GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end,
-    GetContainerItemLink = function(bag, slot)
-        if bag == 0 and slot == 1 and FAKE.bagItem then return FAKE.bagItem.link end
-        return nil
-    end,
+    GetContainerNumSlots = function(bag) return bag == 0 and (FAKE.bags and #FAKE.bags or 1) or 0 end,
+    GetContainerItemLink = function(bag, slot) local i = Slot(bag, slot) return i and i.link end,
     GetContainerItemInfo = function(bag, slot)
-        if bag == 0 and slot == 1 and FAKE.bagItem then return { stackCount = FAKE.bagItem.count, isBound = false } end
-        return nil
+        local i = Slot(bag, slot)
+        return i and { stackCount = i.count, isBound = i.bound or false } or nil
     end,
 }
 ItemLocation = {
     CreateFromBagAndSlot = function(self, bag, slot)
-        local loc = { bag = bag, slot = slot }
-        function loc:IsValid() return FAKE.bagItem ~= nil end
+        local loc = { bag = bag, slot = slot, item = Slot(bag, slot) }
+        function loc:IsValid() return self.item ~= nil end
         return loc
     end,
 }
+C_Item.GetItemID = function(loc) return loc.item and tonumber(loc.item.link:match("item:(%d+)")) end
 C_AuctionHouse.SendSearchQuery = Count("SendSearchQuery", function(key, sorts, split) FAKE.calls.lastSearchKey = key end)
 FAKE.listings = {}   -- single auctions of the item being read: { auctionID, buyoutAmount, quantity, containsOwnerItem }
 C_AuctionHouse.GetNumItemSearchResults = function() return #FAKE.listings end
 C_AuctionHouse.GetItemSearchResultInfo = function(key, i) return FAKE.listings[i] end
 C_AuctionHouse.GetItemCommodityStatus = function(loc)
-    if FAKE.bagItem and FAKE.bagItem.commodity then return Enum.ItemCommodityStatus.Commodity end
+    if loc.item and loc.item.commodity then return Enum.ItemCommodityStatus.Commodity end
     return Enum.ItemCommodityStatus.Item
 end
 C_AuctionHouse.QueryOwnedAuctions = Count("QueryOwnedAuctions", function(sorts) FAKE.calls.ownedSorts = sorts end)
@@ -153,3 +162,6 @@ C_AuctionHouse.PostCommodity = Count("PostCommodity", function(loc, hours, qty, 
     return true
 end)
 C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = key.itemID == 100 } end
+-- deposits: FAKE.deposit per 100 copper is not known, so a fixed amount is enough
+C_AuctionHouse.CalculateCommodityDeposit = function(itemID, hours, qty) return (FAKE.deposit or 5) * hours * qty end
+C_AuctionHouse.CalculateItemDeposit = function(loc, hours, qty) return (FAKE.deposit or 5) * hours end

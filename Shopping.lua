@@ -25,21 +25,23 @@ local function IsCommodityKey(itemKey)
 end
 
 -- Searches for a text. done(ok, message) once: with the results, or after TIMEOUT seconds.
-function ns.SearchFor(term, done)
+-- private: a price check of the Sell page. It is not a recent search, and its rows go to ns.shop.market, so the
+-- results of the Buy page stay.
+function ns.SearchFor(term, done, private)
     done = done or function() end
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if term == "" then return done(false, "Type a search term.") end
     if ns.scanning then return done(false, "A scan is running: the search waits for it to finish.") end
     if ns.shop.searching then return done(false, "A search is already running.") end
-    if ns.API.Throttled() then return ns.API.Defer(function() return ns.SearchFor(term, done) end, done) end
+    if ns.API.Throttled() then return ns.API.Defer(function() return ns.SearchFor(term, done, private) end, done) end
     local ok, err = ns.API.Search(term)
     if not ok then
         ns.Print(err)
         return done(false, err)
     end
-    ns.ShopRemember(ns.Shop(), term)
+    if not private then ns.ShopRemember(ns.Shop(), term) end
     local token = {}
-    ns.shop.searching = { token = token, term = term, done = done }
+    ns.shop.searching = { token = token, term = term, done = done, private = private }
     C_Timer.After(TIMEOUT, function()
         if ns.shop.searching and ns.shop.searching.token == token then
             ns.shop.searching = nil
@@ -96,8 +98,21 @@ local function SameKey(a, b)
 end
 
 -- The single auctions of the last ITEM search for this key. Our own auctions are marked and cannot be bought.
-local function ReadListings(itemKey)
+local function ReadListings(itemKey, commodity)
     local out = {}
+    if commodity then
+        -- a commodity: one row per price, with the units offered at it (read as in Sales.lua and Auctionator)
+        for i = 1, C_AuctionHouse.GetNumCommoditySearchResults(itemKey.itemID) or 0 do
+            local info = C_AuctionHouse.GetCommoditySearchResultInfo(itemKey.itemID, i)
+            if type(info) == "table" and info.unitPrice then
+                local own = tonumber(info.numOwnerItems) or 0
+                out[#out + 1] = { price = info.unitPrice, qty = info.quantity or 0, own = own,
+                                  mine = own > 0 or (info.containsOwnerItem and true or false) }
+            end
+        end
+        table.sort(out, function(a, b) return a.price < b.price end)
+        return out
+    end
     local n = C_AuctionHouse.GetNumItemSearchResults and C_AuctionHouse.GetNumItemSearchResults(itemKey) or 0
     for i = 1, n do
         local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
@@ -106,10 +121,10 @@ local function ReadListings(itemKey)
                               mine = (info.containsOwnerItem or info.containsAccountItem) and true or false }
         end
     end
+    table.sort(out, function(a, b) return a.price < b.price end)
     return out
 end
 
--- Lists the single auctions of an item. done(ok, rows | message). Refused during a scan or another search.
 -- Searches every term of a list, one after the other, and shows the merged results (one row per item and
 -- kind). done(ok, message) is called once: at the end, or at the first refused or unanswered search.
 function ns.SearchTerms(label, terms, done)
@@ -136,18 +151,20 @@ function ns.SearchTerms(label, terms, done)
     step()
 end
 
-function ns.ListingsFor(itemKey, done)
+-- Lists the auctions of an item: single auctions, or the price steps of a commodity.
+-- done(ok, rows | message). Refused during a scan or another search.
+function ns.ListingsFor(itemKey, done, commodity)
     done = done or function() end
     if ns.scanning then return done(false, "A scan is running: wait for it to finish.") end
     if ns.shop.listing or ns.shop.searching then return done(false, "A search is already running.") end
-    if ns.API.Throttled() then return ns.API.Defer(function() return ns.ListingsFor(itemKey, done) end, done) end
+    if ns.API.Throttled() then return ns.API.Defer(function() return ns.ListingsFor(itemKey, done, commodity) end, done) end
     local ok, err = ns.API.SearchItem(itemKey)
     if not ok then
         ns.Print(err)
         return done(false, err)
     end
     local token = {}
-    ns.shop.listing = { key = itemKey, done = done, token = token }
+    ns.shop.listing = { key = itemKey, done = done, token = token, commodity = commodity and true or false }
     C_Timer.After(TIMEOUT, function()
         if ns.shop.listing and ns.shop.listing.token == token then
             ns.shop.listing = nil
@@ -183,12 +200,17 @@ function ns.BuyListing(pick, done)
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
-    if event == "ITEM_SEARCH_RESULTS_UPDATED" then
+    if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
         local s = ns.shop.listing
         local key = ...
-        if not s or not SameKey(key, s.key) then return end
+        if not s then return end
+        if event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
+            if not s.commodity or key ~= s.key.itemID then return end
+        elseif s.commodity or not SameKey(key, s.key) then
+            return
+        end
         ns.shop.listing = nil
-        local ok, rows = pcall(ReadListings, s.key)
+        local ok, rows = pcall(ReadListings, s.key, s.commodity)
         if not ok then return s.done(false, "Reading the listings failed: " .. tostring(rows)) end
         s.done(true, rows)
         return
@@ -202,9 +224,10 @@ frame:SetScript("OnEvent", function(_, event, ...)
         s.done(false, "Reading the results failed: " .. tostring(res))
         return
     end
-    ns.shop.results, ns.shop.term = res, s.term
+    if s.private then ns.shop.market = res else ns.shop.results, ns.shop.term = res, s.term end
     s.done(true, #res .. " result(s) for \"" .. s.term .. "\"")
     if ns.OnChanged then ns.OnChanged() end
 end)
 pcall(frame.RegisterEvent, frame, "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 pcall(frame.RegisterEvent, frame, "ITEM_SEARCH_RESULTS_UPDATED")
+pcall(frame.RegisterEvent, frame, "COMMODITY_SEARCH_RESULTS_UPDATED")

@@ -200,7 +200,7 @@ function API.OwnedList()
 end
 
 -- Cancels one of my auctions. The answer comes as AUCTION_CANCELED with the same id.
--- The item then goes back to the mailbox, never to the bags.
+-- The game then sends the item back by mail, never to the bags.
 function API.Cancel(auctionID)
     if not API.Has("CancelAuction") then return false, "CancelAuction is not available on this client." end
     local ok, err = Try(C_AuctionHouse.CancelAuction, auctionID)
@@ -218,8 +218,8 @@ function API.Search(text)
     return true
 end
 
--- Lists the single auctions of an item (equipment), cheapest first: the call Auctionator and TSM use.
--- The answer comes as ITEM_SEARCH_RESULTS_UPDATED with the item key.
+-- Lists the auctions of an item, cheapest first: the call Auctionator and TSM use. The answer comes as
+-- ITEM_SEARCH_RESULTS_UPDATED with the item key, or COMMODITY_SEARCH_RESULTS_UPDATED with the item id.
 function API.SearchItem(itemKey)
     if not API.Has("SendSearchQuery") then return false, "SendSearchQuery is not available on this client." end
     local sorts = { { sortOrder = Enum.AuctionHouseSortOrder.Price, reverseSort = false } }
@@ -249,7 +249,7 @@ end
 
 -- Prints everything needed to read a failure in one paste: calls, state, last actions, last errors.
 function API.Diagnose(db, say)
-    say("diagnostic Free Auction 0.2")
+    say("Free Auction diagnostic")
     local missing = API.Missing()
     say("calls missing from the client: " .. (#missing == 0 and "none" or table.concat(missing, ", ")))
     say("auction house open: " .. tostring(ns.ahOpen and true or false))
@@ -259,8 +259,7 @@ function API.Diagnose(db, say)
     for _, r in ipairs(bags) do if r.commodity then com = com + 1 elseif r.commodity == false then eq = eq + 1 end end
     say(("bags: %d postable items (%d commodities, %d equipment, %d unknown status)"):format(#bags, com, eq, #bags - com - eq))
     local state = ns.CharState()
-    say(("tracked auctions: %d · mailbox: %d · sales: %d"):format(
-        #(state.owned or {}), #(state.returns or {}), #(state.sales or {})))
+    say(("tracked auctions: %d · sales: %d"):format(#(state.owned or {}), #(state.sales or {})))
     say("last actions:")
     local acts = db.actions or {}
     for i = math.max(1, #acts - 9), #acts do
@@ -268,7 +267,7 @@ function API.Diagnose(db, say)
     end
     say("last errors:")
     local errs = db.errors or {}
-    if #errs == 0 then say("  aucune") end
+    if #errs == 0 then say("  none") end
     for i = math.max(1, #errs - 4), #errs do
         say(("  %s · %s"):format(errs[i].event or "?", errs[i].err or "?"))
     end

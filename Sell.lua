@@ -1,5 +1,5 @@
--- Free Auction - selling, my auctions, cancelling and the mailbox (v0.2).
--- Nothing here posts, cancels or takes an item by itself: each action starts from a click in the
+-- Free Auction - selling, my auctions and cancelling (v0.2).
+-- Nothing here posts or cancels an item by itself: each action starts from a click in the
 -- window. A posting is only reported as done when the game says so (AUCTION_HOUSE_AUCTION_CREATED);
 -- a refusal or a silence is reported as an error with its reason. The price and quantity sent are the
 -- ones shown in the window: nothing is rounded or changed on the way.
@@ -14,7 +14,6 @@ ns.sell = {
     waiting = nil,          -- the posting waiting for the game's answer
     cancelling = nil,       -- the cancel waiting for the game's answer
     queue = nil,            -- { ids = { itemID... }, pos = 1 } while the batch runs
-    claiming = nil,         -- a mailbox item taken, waiting for the game's answer
 }
 
 local function Log(text)
@@ -176,6 +175,7 @@ end
 function ns.QueueSkip()
     local q = ns.sell.queue
     if q then q.pos = q.pos + 1 end
+    if q and q.pos > #q.ids then ns.sell.queue = nil end
     Changed()
 end
 
@@ -198,22 +198,26 @@ end
 -- The wait for OWNED_AUCTIONS_UPDATED is bounded: after OWNED_TIMEOUT seconds the read is reported
 -- as failed, so the button never stays busy.
 local OWNED_TIMEOUT = 10
+local function OwnedFailed(why)
+    Fail("QueryOwned", why)
+    if ns.Say then ns.Say("mine", why, "bad") end       -- on the page too
+    Changed()
+end
 function ns.RefreshOwned(attempt)
     attempt = attempt or 1
     if ns.API.Throttled() then
         if attempt < 6 then C_Timer.After(1, function() ns.RefreshOwned(attempt + 1) end)
-        else Fail("QueryOwned", "the auction house stayed busy; try Read my auctions again.") end
+        else OwnedFailed("The auction house stayed busy: press Refresh again.") end
         return
     end
     local ok, err = ns.API.QueryOwned()
-    if not ok then Fail("QueryOwned", err); return end
+    if not ok then OwnedFailed(err); return end
     local token = {}
     ns.sell.ownedWaiting = token
     C_Timer.After(OWNED_TIMEOUT, function()
         if ns.sell.ownedWaiting == token then
             ns.sell.ownedWaiting = nil
-            Fail("QueryOwned", "no answer from the game to Read my auctions.")
-            Changed()
+            OwnedFailed("No answer from the game: press Refresh again.")
         end
     end)
 end
@@ -225,7 +229,7 @@ local function OwnedRecord(state, auctionID)
     return nil
 end
 
--- Cancels one of my auctions. The item goes to the mailbox. done(ok, message) when the game answers.
+-- Cancels one of my auctions. The game sends the item back by mail. done(ok, message) when the game answers.
 function ns.CancelOwned(auctionID, done)
     done = done or function() end
     local state = ns.CharState()
@@ -253,27 +257,15 @@ function ns.CancelOwned(auctionID, done)
     end)
 end
 
--- An auction left the auction house (cancelled or expired): its item is in the mailbox now.
--- Sell.lua is the only place that removes a running auction when it leaves (cancelled or expired),
--- so the posting record is read before it goes. The same auction can be announced twice (event and
--- notification): the second one is ignored.
+-- An auction left the auction house (cancelled or expired): the game sends its item back by mail.
+-- Sell.lua is the only place that removes a running auction when it leaves (cancelled or expired). The
+-- same auction can be announced twice (event and notification): the second one finds nothing to remove.
 local function OnGone(auctionID, reason)
     local state = ns.CharState()
     if not auctionID then return end
-    for _, r in ipairs(state.returns or {}) do
-        if r.auctionID == auctionID and r.reason == reason then return end
-    end
-    local info = OwnedRecord(state, auctionID)
-    local posted = state.auctions and state.auctions[tostring(auctionID)]
-    local src = info or posted
+    local src = OwnedRecord(state, auctionID) or (state.auctions and state.auctions[tostring(auctionID)])
     ns.OnAuctionGone(state, auctionID)
-    if src then
-        ns.AddReturn(state, { auctionID = auctionID, itemID = src.itemID, name = src.name or ("Item " .. tostring(src.itemID)),
-                              quantity = src.quantity or src.qty or 1, reason = reason, time = time() })
-        Log(("%s: %s goes back to the mailbox"):format(reason, src.name or tostring(src.itemID)))
-    else
-        Log(("%s: auction %s unknown, nothing added to the mailbox"):format(reason, tostring(auctionID)))
-    end
+    if src then Log(("%s: %s"):format(reason, src.name or ("item " .. tostring(src.itemID)))) end
     if state.owned then
         for i = #state.owned, 1, -1 do
             if state.owned[i].auctionID == auctionID then table.remove(state.owned, i) end
@@ -282,46 +274,8 @@ local function OnGone(auctionID, reason)
     if ns.sell.cancelling and ns.sell.cancelling.auctionID == auctionID then
         local c = ns.sell.cancelling
         ns.sell.cancelling = nil
-        c.done(true, "Auction cancelled. The item is in the mailbox.")
+        c.done(true, "Auction cancelled. The item comes back by mail.")
     end
-    Changed()
-end
-
--- ------------------------------------------------------------ mailbox
-
--- Takes a returned item out of the mailbox (the mailbox must be open). done(ok, message) at once:
--- the record leaves the list when the game confirms the take (MAIL_SUCCESS).
-function ns.ClaimReturn(key, done)
-    done = done or function() end
-    local state = ns.CharState()
-    local rec
-    for _, r in ipairs(state.returns or {}) do if r.key == key then rec = r end end
-    if not rec then return done(false, "Item not found in the mailbox.") end
-    if not GetInboxNumItems or not TakeInboxItem then return done(false, "Mailbox not available on this client.") end
-    local n = GetInboxNumItems() or 0
-    if n == 0 then return done(false, "Open the auction house mailbox to take the item.") end
-    for i = 1, n do
-        for a = 1, (ATTACHMENTS_MAX_RECEIVE or 12) do
-            local link = GetInboxItemLink and GetInboxItemLink(i, a)
-            if link and select(1, C_Item.GetItemInfoInstant(link)) == rec.itemID then
-                ns.sell.claiming = { key = key, done = done }
-                local ok, err = pcall(TakeInboxItem, i, a)
-                if not ok then
-                    ns.sell.claiming = nil
-                    return done(false, "The game refused to take the item: " .. tostring(err))
-                end
-                Log(("take sent: %s"):format(rec.name))
-                return
-            end
-        end
-    end
-    done(false, "This item is not in the open mailbox. Open the mailbox tabs.")
-end
-
--- Forgets a returned item that the player took by hand in the mailbox.
-function ns.ForgetReturn(key)
-    local state = ns.CharState()
-    ns.TakeReturn(state, key)
     Changed()
 end
 
@@ -356,14 +310,6 @@ frame:SetScript("OnEvent", function(_, event, a1, a2, a3)
                 ConfirmPosting(w, newest and newest.auctionID)
             end
             Changed()
-        elseif event == "MAIL_SUCCESS" then
-            local c = ns.sell.claiming
-            if c then
-                ns.sell.claiming = nil
-                ns.TakeReturn(state, c.key)
-                c.done(true, "Item taken: it is in the bag.")
-                Changed()
-            end
         end
     end)
     if not ok then
@@ -376,7 +322,7 @@ end)
 for _, ev in ipairs({
     "AUCTION_HOUSE_AUCTION_CREATED", "UI_ERROR_MESSAGE", "AUCTION_CANCELED",
     "AUCTION_HOUSE_AUCTIONS_EXPIRED", "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION",
-    "OWNED_AUCTIONS_UPDATED", "MAIL_SUCCESS",
+    "OWNED_AUCTIONS_UPDATED",
 }) do
     pcall(frame.RegisterEvent, frame, ev)
 end

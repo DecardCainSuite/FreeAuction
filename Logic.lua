@@ -299,7 +299,7 @@ function ns.ValidDuration(hours)
 end
 
 -- A price typed by the player: a whole number of copper, from 1 to MAX_PRICE.
--- Returns the price, or nil and the reason in French (shown to the player as is).
+-- Returns the price, or nil and the reason (shown to the player as is).
 function ns.ParsePrice(text)
     local s = tostring(text or ""):lower():gsub("%s+", "")
     if s:find("%d[gsc]") then
@@ -381,7 +381,7 @@ end
 
 function ns.ShopAddTerm(list, term)
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return false, "Terme vide." end
+    if term == "" then return false, "Type a term first." end
     for _, t in ipairs(list.terms) do
         if t:lower() == term:lower() then return false, "Already in the list." end
     end
@@ -422,7 +422,7 @@ end
 -- Changes the term at index: trimmed, not empty, and not a duplicate of another term of the list.
 function ns.ShopEditTerm(list, index, term)
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return false, "Empty term." end
+    if term == "" then return false, "Type a term first." end
     if not list.terms[index] then return false, "No such term." end
     for i, t in ipairs(list.terms) do
         if i ~= index and t:lower() == term:lower() then return false, "Already in the list." end
@@ -439,28 +439,6 @@ function ns.ShopRemember(shop, term)
     end
     table.insert(shop.recent, 1, term)
     while #shop.recent > 10 do table.remove(shop.recent) end
-end
-
--- ------------------------------------------------------------ returns (mailbox)
-
-ns.MAX_RETURNS = 200
-
--- An item the game sent back to the mailbox (cancelled or expired auction).
--- rec = { auctionID, itemID, name, quantity, reason, time }
-function ns.AddReturn(state, rec)
-    state.returns = state.returns or {}
-    rec.key = tostring(rec.auctionID or "") .. ":" .. tostring(rec.time or 0) .. ":" .. #state.returns
-    table.insert(state.returns, rec)
-    while #state.returns > ns.MAX_RETURNS do table.remove(state.returns, 1) end
-    return rec
-end
-
--- Removes a returned item once it is back in the bags. Returns the record or nil.
-function ns.TakeReturn(state, key)
-    for i, r in ipairs(state.returns or {}) do
-        if r.key == key then table.remove(state.returns, i) return r end
-    end
-    return nil
 end
 
 -- ------------------------------------------------------------ action log (for /fah diag)
