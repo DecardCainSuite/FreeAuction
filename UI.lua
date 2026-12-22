@@ -182,7 +182,7 @@ end
 
 -- Icons of the sidebar actions. The loupe is the game's search atlas (Auctionator's list sidebar uses it on
 -- Forever); the pen is the game's public-note icon: to check in game, the action has a tooltip either way.
-local ICON_EDIT = "Interface\\Buttons\\UI-GuildButton-PublicNote-Up"
+local ICON_EDIT = "Interface\\AddOns\\FreeAuction\\Media\\pen.tga"
 local ICON_FIND = "common-search-magnifyingglass"
 
 local function SearchTerm(t)
@@ -841,83 +841,141 @@ function ns.DraftSetHours(h)
     end
 end
 
--- ------------------------------------------------------------ MY AUCTIONS
+-- ------------------------------------------------------------ MY AUCTIONS (the game's look, see AHView.lua)
+-- The list shows my auctions, or only the undercut ones. Select a row, then cancel it: the item goes to the mailbox.
+local mineList, mineStatus, mineView, mineSelID = nil, nil, "all", nil
+local mineTabAll, mineTabUnder, mineCancel
 
-local mineTable, mineTabs = nil, {}
+local function SelectedAuction(owned)
+    for _, a in ipairs(owned) do
+        if a.auctionID == mineSelID then return a end
+    end
+    return nil
+end
 
 local function RenderMine()
     local state = ns.CharState()
     local owned = state.owned or {}
-    local rows = {}
     local now = time()
+    local rows, under = {}, 0
     for _, a in ipairs(owned) do
         local lowest = ns.LookupPrice(ns.RealmRecord(), a.itemID, now)
         local unit = a.buyout or a.bid or 0
         local perUnit = (a.quantity or 1) > 1 and unit / a.quantity or unit
         local pos, pct = ns.PositionOf(perUnit, lowest)
         local isUnder = pos == "under"
+        if isUnder then under = under + 1 end
         if mineView == "all" or isUnder then
             local posText = pos == "best" and "Best price" or pos == "under" and ("Undercut, +" .. string.format("%.0f", pct) .. " %") or "No scan"
-            rows[#rows + 1] = { cells = { a.name, tostring(a.quantity or 1), ns.Money(perUnit), posText, Rel((a.timeLeft or 0) / 3600) },
-                                color = { nil, nil, nil, isUnder and C.bad or nil },
-                                a1 = { label = "Cancel", fn = function()
-                                    ns.CancelOwned(a.auctionID, function(ok, msg) mineStatus:SetText(msg); kit:Refresh() end) end } }
+            local id = a.auctionID
+            rows[#rows + 1] = { cells = { { name = a.name, itemID = a.itemID }, tostring(a.quantity or 1), perUnit, posText, Rel((a.timeLeft or 0) / 3600) },
+                                color = { nil, nil, nil, isUnder and V.C.bad or nil },
+                                selected = mineSelID == id,
+                                onClick = function() mineSelID = id; kit:Refresh() end }
         end
     end
-    mineTable:Set(rows, ns.CharState().ownedAt and "You have no auction up right now." or "No auction of yours is read yet. Press Read my auctions.")
-    local under = 0
-    for _, a in ipairs(owned) do
-        local pos = ns.PositionOf((a.buyout or a.bid or 0) / math.max(1, a.quantity or 1), ns.LookupPrice(ns.RealmRecord(), a.itemID, now))
-        if pos == "under" then under = under + 1 end
-    end
-    mineTabs.under.label:SetText("Undercut (" .. under .. ")")
-    mineStatus:SetText(state.ownedAt and ("Last read from the game " .. ns.FormatAge(now - state.ownedAt) .. ". Cancelling sends the item to the mailbox.") or "Read my auctions to see them here.")
+    mineList:Set(rows, state.ownedAt and "You have no auction up right now." or "No auction of yours is read yet. Press Read my auctions.")
+    mineTabUnder.label:SetText("Undercut (" .. under .. ")")
+    mineCancel:SetEnabled(SelectedAuction(owned) ~= nil)
+    mineStatus:SetText(state.ownedAt and ("Last read from the game " .. ns.FormatAge(now - state.ownedAt) .. ".") or "Read my auctions to see them here.")
 end
 
 local function BuildMine(p)
-    Btn(p, "Read my auctions", 160, true, 18, -14, function()
+    local function At(obj, x, y)
+        obj:SetPoint("TOPLEFT", p, "TOPLEFT", x, y)
+        return obj
+    end
+    At(V.Button(p, "Read my auctions", 160, 24, function()
         ns.RefreshOwned()
         mineStatus:SetText("Reading my auctions from the game...")
-    end)
-    mineTabs.all = Btn(p, "My auctions", 120, false, 190, -14, function() mineView = "all"; kit:Refresh() end)
-    mineTabs.under = Btn(p, "Undercut", 120, false, 316, -14, function() mineView = "under"; kit:Refresh() end)
-    Btn(p, "Scan now", 110, false, 446, -14, function() ns.Open("scan") end)
-    mineStatus = kit:Text(p, 12, C.dim)
-    mineStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -46)
+    end, true), 12, -14)
+    mineTabAll = At(V.Button(p, "My auctions", 120, 24, function() mineView = "all"; kit:Refresh() end), 184, -14)
+    mineTabUnder = At(V.Button(p, "Undercut", 120, 24, function() mineView = "under"; kit:Refresh() end), 310, -14)
+    At(V.Button(p, "Scan now", 110, 24, function() ns.Open("scan") end), 436, -14)
+    mineStatus = V.Text(p, 12, V.C.dim)
+    mineStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -46)
     mineStatus:SetWidth(900)
-    mineTable = Table(p, { { label = "Item", w = 230 }, { label = "Qty", w = 50, right = true }, { label = "My price (unit)", w = 150, right = true },
-                           { label = "Position", w = 180 }, { label = "Left", w = 90, right = true } }, 18, -80, 150, 24)
-    mineTable.bottom = 40
-    local mineHint = kit:Hint(p, "Cancelling sends the item to the mailbox. It is not put back in the bags: take it from the mailbox, then post it again from Sell.", 18, 0, 880)
-    mineHint:ClearAllPoints(); mineHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 14)
+    mineList = V.List(p, {
+        { label = "Item", w = 260, kind = "item" },
+        { label = "Qty", w = 60, right = true },
+        { label = "My price (unit)", w = 160, right = true, kind = "money" },
+        { label = "Position", w = 200 },
+        { label = "Left", w = 90, right = true },
+    }, 12, -72, 44)
+    mineCancel = V.Button(p, "Cancel auction", 140, 24, function()
+        local a = SelectedAuction(ns.CharState().owned or {})
+        if not a then return mineStatus:SetText("Select an auction first.") end
+        ns.CancelOwned(a.auctionID, function(ok, msg)
+            mineSelID = nil
+            mineStatus:SetText(msg)
+            kit:Refresh()
+        end)
+    end, true)
+    mineCancel:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 12, 12)
+    local hint = V.Text(p, 11, V.C.dim)
+    hint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 162, 19)
+    hint:SetText("Cancelling sends the item to the mailbox. Take it there, then post it again from Sell.")
 end
 
--- ------------------------------------------------------------ MAILBOX
+-- ------------------------------------------------------------ MAILBOX (the game's look, see AHView.lua)
+-- Items returned by cancelled and expired auctions. Select a row, then Take (when the mailbox is open) or Forget.
 
-local mailTable
+local mailList, mailStatus, mailSelKey, mailTake, mailForget
+
+local function SelectedReturn(state)
+    for _, r in ipairs(state.returns or {}) do
+        if r.key == mailSelKey then return r end
+    end
+    return nil
+end
 
 local function RenderMail()
     local state = ns.CharState()
     local rows = {}
     for _, r in ipairs(state.returns or {}) do
-        rows[#rows + 1] = { cells = { r.name, tostring(r.quantity or 1), r.reason or "" },
-                            a1 = { label = "Take", fn = function()
-                                ns.ClaimReturn(r.key, function(ok, msg) mailStatus:SetText(msg); kit:Refresh() end) end },
-                            a2 = { label = "Forget", fn = function() ns.ForgetReturn(r.key); kit:Refresh() end } }
+        local key = r.key
+        rows[#rows + 1] = { cells = { { name = r.name, itemID = r.itemID }, tostring(r.quantity or 1), r.reason or "" },
+                            selected = mailSelKey == key,
+                            onClick = function() mailSelKey = key; kit:Refresh() end }
     end
-    mailTable:Set(rows, "The mailbox has no returned item.")
+    mailList:Set(rows, "The mailbox has no returned item.")
+    local has = SelectedReturn(state) ~= nil
+    mailTake:SetEnabled(has)
+    mailForget:SetEnabled(has)
     mailStatus:SetText(#(state.returns or {}) > 0 and "Open the auction house mailbox to take items. Forget removes an item you took by hand."
                        or "Nothing in the mailbox: cancelled and expired auctions appear here.")
 end
 
 local function BuildMail(p)
-    mailStatus = kit:Text(p, 12, C.dim)
-    mailStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 18, -14)
+    mailStatus = V.Text(p, 12, V.C.dim)
+    mailStatus:SetPoint("TOPLEFT", p, "TOPLEFT", 12, -14)
     mailStatus:SetWidth(900)
-    mailTable = Table(p, { { label = "Item", w = 300 }, { label = "Qty", w = 70, right = true }, { label = "Reason", w = 200 } }, 18, -50, 120, 24)
-    mailTable.bottom = 40
-    local mailHint = kit:Hint(p, "Taking an item is a click in the mailbox, with the mailbox open. The game then puts it in the bags, ready to post.", 18, 0, 880)
-    mailHint:ClearAllPoints(); mailHint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 18, 14)
+    mailList = V.List(p, {
+        { label = "Item", w = 300, kind = "item" },
+        { label = "Qty", w = 70, right = true },
+        { label = "Reason", w = 220 },
+    }, 12, -44, 44)
+    mailTake = V.Button(p, "Take", 110, 24, function()
+        local r = SelectedReturn(ns.CharState())
+        if not r then return mailStatus:SetText("Select an item first.") end
+        ns.ClaimReturn(r.key, function(ok, msg)
+            mailSelKey = nil
+            mailStatus:SetText(msg)
+            kit:Refresh()
+        end)
+    end, true)
+    mailTake:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 12, 12)
+    mailForget = V.Button(p, "Forget", 110, 24, function()
+        local r = SelectedReturn(ns.CharState())
+        if not r then return mailStatus:SetText("Select an item first.") end
+        ns.ForgetReturn(r.key)
+        mailSelKey = nil
+        kit:Refresh()
+    end)
+    mailForget:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 130, 12)
+    local hint = V.Text(p, 11, V.C.dim)
+    hint:SetPoint("BOTTOMLEFT", p, "BOTTOMLEFT", 252, 19)
+    hint:SetText("Taking an item is done in the mailbox, with the mailbox open. The game then puts it in the bags.")
 end
 
 -- ------------------------------------------------------------ text pages (Sales, Scan)
