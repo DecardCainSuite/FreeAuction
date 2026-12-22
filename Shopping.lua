@@ -31,7 +31,7 @@ function ns.SearchFor(term, done)
     if term == "" then return done(false, "Type a search term.") end
     if ns.scanning then return done(false, "A scan is running: the search waits for it to finish.") end
     if ns.shop.searching then return done(false, "A search is already running.") end
-    if ns.API.Throttled() then return done(false, "The auction house is busy. Try again in a moment.") end
+    if ns.API.Throttled() then return ns.API.Defer(function() return ns.SearchFor(term, done) end, done) end
     local ok, err = ns.API.Search(term)
     if not ok then
         ns.Print(err)
@@ -138,7 +138,7 @@ function ns.ListingsFor(itemKey, done)
     done = done or function() end
     if ns.scanning then return done(false, "A scan is running: wait for it to finish.") end
     if ns.shop.listing or ns.shop.searching then return done(false, "A search is already running.") end
-    if ns.API.Throttled() then return done(false, "The auction house is busy. Try again in a moment.") end
+    if ns.API.Throttled() then return ns.API.Defer(function() return ns.ListingsFor(itemKey, done) end, done) end
     local ok, err = ns.API.SearchItem(itemKey)
     if not ok then
         ns.Print(err)

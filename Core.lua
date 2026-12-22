@@ -10,13 +10,15 @@ function ns.Print(msg)
 end
 
 -- Money text: the game's coin icons when it has them.
+-- Written as gold, silver and copper ("2g 82s 57c"): the game's coin helper is not on this client.
 function ns.Money(copper)
     copper = math.floor(tonumber(copper) or 0)
-    if GetCoinTextureString then
-        local ok, text = pcall(GetCoinTextureString, copper)
-        if ok and text then return text end
-    end
-    return tostring(copper) .. " c"
+    local g, s, c = math.floor(copper / 10000), math.floor(copper % 10000 / 100), copper % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = g .. "g" end
+    if s > 0 then parts[#parts + 1] = s .. "s" end
+    if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
+    return table.concat(parts, " ")
 end
 
 -- ------------------------------------------------------------ saved variables

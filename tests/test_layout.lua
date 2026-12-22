@@ -250,4 +250,49 @@ truthy("quantity stops at the stack size", HasBoxText(sellNow, "4"))
 for _ = 1, 6 do Press(sellNow, "-") end
 truthy("quantity stops at 1", HasBoxText(sellNow, "1"))
 
+-- The game's panel can be narrower than the pages (about 940 px): the stage shrinks to the width, so the
+-- right-hand controls stay inside. The fake ignores scale, so the check maps each rectangle by hand.
+eq("money in gold, silver and copper", ns.Money(28257), "2g 82s 57c")
+eq("money without gold", ns.Money(93), "93c")
+AuctionHouseFrame:SetSize(900, 700)
+panel.scripts.OnSizeChanged(panel)
+local pw = panel:GetWidth()
+local k = ns.AHStageFrame():GetScale()
+
+truthy("stage shrinks to the narrower panel", k < 1 and math.abs(k - (pw / 980)) < 0.001)
+local function ScaledInside(f)
+    if not FAKEUI.Visible(f) then return true end
+    local r, p = FAKEUI.Rect(f), FAKEUI.Rect(panel)
+    return p.l + (r.r - p.l) * k <= p.r + 0.5
+end
+ns.AHSelect("buy")
+truthy("buy page fits the narrow panel", ScaledInside(ns.GetPages().buy))
+ns.AHSelect("sell")
+truthy("sell page fits the narrow panel", ScaledInside(ns.GetPages().sell))
+AuctionHouseFrame:SetSize(1000, 700)
+panel.scripts.OnSizeChanged(panel)
+truthy("wide panel: no shrink", ns.AHStageFrame():GetScale() == 1)
+
+-- The typed price feeds the total and the deposit (it used to be read with tonumber, so "93c" gave nothing)
+local function FindPriceBox(f)
+    if f.GetText and f.SetText and f.userEdit ~= nil or (f.GetText and f.SetText and f.isEditBox) then return f end
+    for _, c in ipairs({ f:GetChildren() }) do
+        local found = FindPriceBox(c)
+        if found then return found end
+    end
+    return nil
+end
+ns.AHSelect("sell")
+local priceBox = FindPriceBox(ns.GetPages().sell)
+truthy("sell has a price box", priceBox ~= nil)
+if priceBox then
+    ns.kit:Refresh()          -- the boxes are filled from the draft first, as in the game
+    priceBox:SetText("93c")
+    priceBox.userEdit = true
+    ns.kit:Refresh()
+    ns.kit:Refresh()
+    truthy("total reads the typed price", HasText(ns.GetPages().sell, "Total of the posting: ") and not HasText(ns.GetPages().sell, "enter a price"))
+    truthy("deposit reads the typed price", not HasText(ns.GetPages().sell, "Deposit: enter a price"))
+end
+
 print(("test_layout: %d checks"):format(passed))

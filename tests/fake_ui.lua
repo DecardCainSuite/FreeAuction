@@ -57,7 +57,6 @@ local ANCHOR = {
 -- and bottom. A frame with only one edge in one direction takes its size (w or h) for the other edge.
 local function Rect(f)
     if f.isUI then return { l = 0, r = UI_SCREEN_W, t = UI_SCREEN_H, b = 0 } end
-    if f.cachedRect then return f.cachedRect end
     local parentRect = f.parent and Rect(f.parent) or { l = 0, r = UI_SCREEN_W, t = UI_SCREEN_H, b = 0 }
     local w, h = f.w, f.h
     local l, r, t, b
@@ -109,9 +108,9 @@ function M:SetPoint(point, a, b, c, d)
         p.x, p.y = a or 0, b or 0
     end
     table.insert(self.points, p)
-    self.cachedRect = nil
+   
 end
-function M:ClearAllPoints() self.points = {}; self.cachedRect = nil end
+function M:ClearAllPoints() self.points = {}; end
 function M:SetAllPoints(rel)
     self:ClearAllPoints()
     self:SetPoint("TOPLEFT", rel, "TOPLEFT", 0, 0)
@@ -123,9 +122,9 @@ function M:GetPoint(i)
     if not p then return nil end
     return p.point, p.rel, p.relPoint, p.x, p.y
 end
-function M:SetSize(w, h) self.w, self.h = w, h; self.cachedRect = nil end
-function M:SetWidth(w) self.w = w; self.cachedRect = nil end
-function M:SetHeight(h) self.h = h; self.cachedRect = nil end
+function M:SetSize(w, h) self.w, self.h = w, h; end
+function M:SetWidth(w) self.w = w; end
+function M:SetHeight(h) self.h = h; end
 function M:GetWidth() local r = Rect(self); return r.r - r.l end
 function M:GetHeight() local r = Rect(self); return r.t - r.b end
 function M:GetLeft() return Rect(self).l end
@@ -146,7 +145,7 @@ function M:IsShown() return self.shown == true end
 function M:IsVisible() return Visible(self) end
 function M:SetAlpha(a) self.alpha = a end
 function M:GetAlpha() return self.alpha or 1 end
-function M:SetParent(p) self.parent = p; self.cachedRect = nil end
+function M:SetParent(p) self.parent = p; end
 function M:GetParent() return self.parent end
 function M:SetFrameStrata(s) self.strata = s end
 function M:SetFrameLevel(l) self.level = l end

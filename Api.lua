@@ -61,10 +61,23 @@ function API.Throttled()
     return not C_AuctionHouse.IsThrottledMessageSystemReady()
 end
 
+-- Waits while the game is busy, then calls again(), which runs the action. After about 10 s it reports
+-- done(false, message) instead. Used instead of refusing at once, which left the player to retry by hand.
+function API.Defer(again, done)
+    local tries = 0
+    local function step()
+        tries = tries + 1
+        if not API.Throttled() then return again() end
+        if tries >= 20 then return done(false, "The auction house stayed busy for 10 seconds. Try again.") end
+        C_Timer.After(0.5, step)
+    end
+    step()
+end
+
 -- ------------------------------------------------------------ bags
 
-local FIRST_BAG = 0
-local LAST_BAG = NUM_BAG_SLOTS or 4     -- reagent bags are not scanned
+-- the backpack, its four bags, and the reagent bag (materials, which sell best, are often there)
+local BAG_IDS = { 0, 1, 2, 3, 4, (Enum and Enum.BagIndex and Enum.BagIndex.ReagentBag) or 5 }
 
 local function NameFromLink(link)
     if not link then return nil end
@@ -76,7 +89,7 @@ end
 function API.BagItems()
     local out = {}
     if not C_Container or not C_Container.GetContainerNumSlots then return out end
-    for bag = FIRST_BAG, LAST_BAG do
+    for _, bag in ipairs(BAG_IDS) do
         local n = C_Container.GetContainerNumSlots(bag) or 0
         for slot = 1, n do
             local link = C_Container.GetContainerItemLink(bag, slot)

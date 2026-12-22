@@ -73,14 +73,24 @@ local function ShowPage(key)
     if ns.OnChanged then ns.OnChanged() end
 end
 
--- The stage is shown at its real size, filling the panel. It is no longer scaled down: a scaled page
--- made the text too small to read.
+-- The pages are drawn for DESIGN_W x DESIGN_H. The game's panel can be narrower (about 940 px on a
+-- 1920 screen), which cut the right-hand controls. The stage is scaled down only as far as needed so the
+-- whole page fits; it is never enlarged.
+local DESIGN_W = 980
 local function Fit()
     if not (panel and stage) then return end
+    local pw, ph = panel:GetWidth() or 0, panel:GetHeight() or 0
+    if pw <= 0 or ph <= 0 then return end
+    local k = math.min(1, pw / DESIGN_W)     -- width only: the height is handled by anchoring
     stage:SetScale(1)
     stage:ClearAllPoints()
-    stage:SetAllPoints(panel)
+    stage:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
+    stage:SetSize(pw / k, ph / k)
+    stage:SetScale(k)
 end
+
+-- for the tests: the frame that holds the pages (its scale is the fit to the panel width)
+function ns.AHStageFrame() return stage end
 
 local function Build()
     if panel or not ah then return end
