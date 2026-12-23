@@ -1,9 +1,10 @@
 ## Interface: 16001
-## Title: Free Auction
-## Notes: Auction house: shopping lists, a posting list to post at the lowest price, undercut check and sales history per character. /fah
+## Title: FreeAuction
+## Notes: Auction house: shopping lists with filters, guided posting, undercut check, sales history per character and scanned prices in tooltips. /fah
 ## Category: Auction
 ## Author: DecardCain
-## Version: 0.1.0
+## Version: 0.2.0
+## X-Curse-Project-ID: 1895990
 ## IconTexture: Interface\AddOns\FreeAuction\Media\icon
 ## OptionalDeps: FreeHub, LibSharedMedia-3.0, SharedMediaAdditionalFonts
 ## SavedVariables: FreeAuctionDB
