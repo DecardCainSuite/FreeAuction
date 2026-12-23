@@ -153,15 +153,22 @@ C_AuctionHouse.GetOwnedAuctionInfo = function(i) return FAKE.owned[i] end
 C_AuctionHouse.CancelAuction = Count("CancelAuction", function(id)
     if FAKE.cancelFails then error(FAKE.cancelFails, 0) end
 end)
-C_AuctionHouse.PostItem = Count("PostItem", function(loc, hours, qty, bid, buyout)
+-- The game takes the rank of the duration (1, 2, 3 = 2, 8, 24 h), never hours: anything else is an error here.
+local function Rank(duration)
+    assert(duration == 1 or duration == 2 or duration == 3, "duration is a rank from 1 to 3, got " .. tostring(duration))
+    return duration
+end
+C_AuctionHouse.PostItem = Count("PostItem", function(loc, duration, qty, bid, buyout)
+    FAKE.calls.postedItemDuration = Rank(duration)
     FAKE.calls.postedBuyout = buyout
     return true
 end)
-C_AuctionHouse.PostCommodity = Count("PostCommodity", function(loc, hours, qty, unit)
-    FAKE.calls.postedCommodity = { hours = hours, qty = qty, unit = unit }
+C_AuctionHouse.PostCommodity = Count("PostCommodity", function(loc, duration, qty, unit)
+    FAKE.calls.postedCommodity = { duration = Rank(duration), qty = qty, unit = unit }
     return true
 end)
 C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = key.itemID == 100 } end
--- deposits: FAKE.deposit per 100 copper is not known, so a fixed amount is enough
-C_AuctionHouse.CalculateCommodityDeposit = function(itemID, hours, qty) return (FAKE.deposit or 5) * hours * qty end
-C_AuctionHouse.CalculateItemDeposit = function(loc, hours, qty) return (FAKE.deposit or 5) * hours end
+-- Deposits read in game with Auctionator for one Scroll of Minor Evocation: 1c, 7c and 22c. FAKE.deposit sets another.
+local DEPOSITS = { 1, 7, 22 }
+C_AuctionHouse.CalculateCommodityDeposit = function(itemID, duration, qty) return (FAKE.deposit or DEPOSITS[Rank(duration)]) * qty end
+C_AuctionHouse.CalculateItemDeposit = function(loc, duration, qty) return FAKE.deposit or DEPOSITS[Rank(duration)] end

@@ -331,7 +331,7 @@ local function RenderItem(row)
     local text, color = "", C.muted
     local pos, pct = ns.PositionOf(price, low)
     if reading == itemID then text = "Reading the current price..."
-    elseif deposit and ns.DepositTooHigh(deposit, total) then text, color = "The deposit is more than this sale brings in.", C.bad
+    elseif deposit and ns.P().depWarn and ns.DepositTooHigh(deposit, total) then text, color = "The deposit is more than this sale brings in.", C.bad
     elseif price and pos == "best" then text, color = "You have the lowest price.", C.good
     elseif price and pos == "under" then text, color = ("%.0f %% above the lowest price (%s)."):format(math.max(1, pct), V.Coins(low, 10)), C.accentHi
     elseif price then text = "No price known to compare with." end

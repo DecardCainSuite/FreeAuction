@@ -6,6 +6,7 @@
 - **My auctions**: your auctions with their position against the last scan, a filter for the undercut ones, and Cancel. A cancelled auction comes back through the game's mailbox.
 - **Sales**: what you sold or bought by character over 7, 14 or 30 days, with a chart per day and the list of operations. Also in Free Hub.
 - **Scan**: a progress bar, and the value of your bags at the scanned prices.
+- **Fixed**: the deposit and the duration of a posting. The addon gave the game a number of hours where it expects the first, second or third duration, so the deposit shown was far too high.
 - **Fixed**: stacks in My auctions were compared with the scan at a wrong price.
 - **Window**: when the auction house is open, the window is a tab in it. Options, Profiles and Sales stay in the standalone window.
 - **Diagnostics**: `/fah diag` prints the state of the auction house calls and the last actions and errors.

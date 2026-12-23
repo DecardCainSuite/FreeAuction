@@ -123,7 +123,7 @@ local function Build()
     -- WaylaidCost use it too. Without it, the tab is built by hand and only the game's tabs are handled.
     local lib = LibStub and LibStub:GetLibrary("LibAHTab-1-0", true)
     if lib then
-        lib:CreateTab("FreeAuction", panel, "Free Auction", "Free Auction")
+        lib:CreateTab("FreeAuction", panel, "FreeAuction", "FreeAuction")
         tab = lib:GetButton("FreeAuction")
         libTabID = "FreeAuction"
         return
@@ -137,7 +137,7 @@ local function Build()
     else
         tab:SetPoint("BOTTOMRIGHT", ah, "BOTTOMRIGHT", -40, 4)
     end
-    tab:SetText("Free Auction")
+    tab:SetText("FreeAuction")
     PanelTemplates_TabResize(tab, 20, nil, 100)
     PanelTemplates_DeselectTab(tab)
     tab:SetScript("OnClick", function() ns.AHSelect(current) end)
@@ -166,7 +166,7 @@ function ns.AHSelect(key)
     ah.displayMode = nil
     for _, n in ipairs(ah.Tabs or {}) do PanelTemplates_DeselectTab(n) end
     PanelTemplates_SelectTab(tab)
-    if ah.SetTitle then ah:SetTitle("Free Auction") end
+    if ah.SetTitle then ah:SetTitle("FreeAuction") end
     panel:Show()
     return true
 end
@@ -175,8 +175,8 @@ end
 -- Returns the number of offenders.
 function ns.AHLayoutCheck(say)
     say = say or print
-    if not panel then say("tab not built: open the auction house, then the Free Auction tab.") return 0 end
-    if not panel:IsShown() then say("tab not shown: select Free Auction in the auction house.") return 0 end
+    if not panel then say("tab not built: open the auction house, then the FreeAuction tab.") return 0 end
+    if not panel:IsShown() then say("tab not shown: select FreeAuction in the auction house.") return 0 end
     local L, R, B, T = panel:GetLeft(), panel:GetRight(), panel:GetBottom(), panel:GetTop()
     if not (L and R and B and T) then say("panel size unknown.") return 0 end
     local bad = {}

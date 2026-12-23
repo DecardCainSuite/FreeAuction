@@ -292,10 +292,16 @@ ns.UNDERCUT = 1              -- copper under the lowest price when we undercut
 ns.MAX_PRICE = 99999990000   -- 9 999 999 gold, in copper
 
 function ns.ValidDuration(hours)
-    for _, d in ipairs(ns.DURATIONS) do
-        if hours == d then return true end
+    return ns.DurationIndex(hours) ~= nil
+end
+
+-- The game does not take hours: it takes the rank of the duration, 1, 2 or 3 (the values Auctionator and TSM
+-- send, for the deposit and for the posting). Returns nil for a duration that is not offered.
+function ns.DurationIndex(hours)
+    for i, d in ipairs(ns.DURATIONS) do
+        if hours == d then return i end
     end
-    return false
+    return nil
 end
 
 -- A price typed by the player: a whole number of copper, from 1 to MAX_PRICE.
