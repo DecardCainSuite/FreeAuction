@@ -1,7 +1,7 @@
 <p align="center"><img src="curseforge/images/FreeAuction-logo-400.png" width="120" alt="FreeAuction logo"></p>
 <h1 align="center">FreeAuction</h1>
 <p align="center">Shopping lists with filters, guided posting of your bags, undercut check, sales history and scanned prices in tooltips, in a tab of the auction house.</p>
-<p align="center">version <b>0.2.0</b> · WoW Forever (1.60.1) · <code>/fah</code></p>
+<p align="center"><a href="https://www.curseforge.com/wow/addons/freeauction"><b>Download on CurseForge</b></a> · version <b>0.2.0</b> · WoW Forever (1.60.1) · <code>/fah</code></p>
 
 ![FreeAuction](curseforge/images/fauc_1.png)
 
