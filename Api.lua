@@ -213,10 +213,83 @@ end
 
 -- ------------------------------------------------------------ shopping
 
--- Text search through the browse query, the one the scan already uses. Answer: BROWSE_RESULTS_UPDATED.
-function API.Search(text)
+-- The categories of the auction house, as the game's own window lists them: { { name, filters, subCategories } }.
+-- Auctionator reads the same table. Entries that cannot be searched (no class filter) are left out.
+function API.Categories(parent)
+    local out = {}
+    local list = parent and parent.subCategories or not parent and AuctionCategories or nil
+    for _, c in ipairs(type(list) == "table" and list or {}) do
+        if c.name and type(c.filters) == "table" and #c.filters > 0 then out[#out + 1] = c end
+    end
+    return out
+end
+
+-- The categories along a path ("Armor/Cloth/Head"): { Armor, Cloth, Head }, or nil when the game has no such path.
+function API.CategoryPath(path)
+    if not path or path == "" then return {} end
+    local function Walk(parent, prefix)
+        for _, c in ipairs(API.Categories(parent)) do
+            local here = prefix .. c.name
+            if here == path then return { c } end
+            if path:sub(1, #here + 1) == here .. "/" then
+                local rest = Walk(c, here .. "/")
+                if rest then table.insert(rest, 1, c); return rest end
+            end
+        end
+    end
+    return Walk(nil, "")
+end
+
+local RARITY = { [0] = "PoorQuality", "CommonQuality", "UncommonQuality", "RareQuality", "EpicQuality", "LegendaryQuality", "ArtifactQuality" }
+
+-- The filters the game applies itself, in the form SendBrowseQuery takes (Auctionator, DirectSearchProviderMixin).
+-- Returns the query, or nil and the reason.
+function API.BrowseQuery(f)
+    local q = { searchString = f.name or "", sorts = {}, filters = {}, itemClassFilters = {}, minLevel = f.minLevel, maxLevel = f.maxLevel }
+    if f.category then
+        local path = API.CategoryPath(f.category)
+        if not path or #path == 0 then return nil, "The game has no category \"" .. f.category .. "\"." end
+        q.itemClassFilters = path[#path].filters
+    end
+    if f.quality then
+        local flag = RARITY[f.quality] and Enum and Enum.AuctionHouseFilter and Enum.AuctionHouseFilter[RARITY[f.quality]]
+        if flag == nil then return nil, "The game cannot filter on this rarity." end
+        q.filters = { flag }
+    end
+    return q
+end
+
+-- What the game knows of a browse row: commodity or not, and its full name ("... of the Bear").
+-- nil while it is still loading (ITEM_KEY_ITEM_INFO_RECEIVED comes later).
+function API.KeyInfo(itemKey)
+    if not API.Has("GetItemKeyInfo") then return nil end
+    local ok, info = Try(C_AuctionHouse.GetItemKeyInfo, itemKey)
+    return ok and type(info) == "table" and info or nil
+end
+
+-- Item level of a browse row: the row's own one, else the base level of the item. nil while it is loading.
+function API.KeyLevel(itemKey)
+    local level = tonumber(itemKey.itemLevel)
+    if level and level > 0 then return level end
+    if not (C_Item and C_Item.GetItemInfo) then return nil end
+    local ok, _, _, _, base = pcall(C_Item.GetItemInfo, itemKey.itemID)
+    return ok and tonumber(base) or nil
+end
+
+-- More pages of the last search. True when everything has been read.
+function API.BrowseDone()
+    if not (API.Has("HasFullBrowseResults") and API.Has("RequestMoreBrowseResults")) then return true end
+    local ok, full = Try(C_AuctionHouse.HasFullBrowseResults)
+    return not ok or full and true or false
+end
+function API.MoreResults() return Try(C_AuctionHouse.RequestMoreBrowseResults) end
+
+-- Search through the browse query, the one the scan already uses. what: a name, or a query of API.BrowseQuery.
+-- Answer: BROWSE_RESULTS_UPDATED.
+function API.Search(what)
+    local query = type(what) == "table" and what or { searchString = what or "", sorts = {}, filters = {}, itemClassFilters = {} }
     if not API.Has("SendBrowseQuery") then return false, "SendBrowseQuery is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.SendBrowseQuery, { searchString = text or "", sorts = {}, filters = {}, itemClassFilters = {} })
+    local ok, err = Try(C_AuctionHouse.SendBrowseQuery, query)
     if not ok then return false, "Search refused by the game: " .. tostring(err) end
     return true
 end

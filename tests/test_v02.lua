@@ -38,6 +38,36 @@ check("price: above max reason", why ~= nil)
 eq("price: max accepted", ns.ParsePrice(tostring(ns.MAX_PRICE)), ns.MAX_PRICE)
 eq("price: nil refused", ns.ParsePrice(nil), nil)
 
+-- ---------------------------------------------------------- searches with filters
+local f = ns.ParseTerm("Linen Cloth")
+eq("term: plain name", f.name, "Linen Cloth")
+eq("term: plain name has no filter", ns.FilterCount(f), 0)
+eq("term: plain name written back as it was", ns.MakeTerm(f), "Linen Cloth")
+local full = { name = "Sword", exact = true, category = "Weapons/One-Handed", minIlvl = 10, maxIlvl = 20, minLevel = 5, maxLevel = 15,
+               minPrice = 39, maxPrice = 12345, quality = 0, quantity = 7 }
+local text = ns.MakeTerm(full)
+eq("term: Auctionator's order of fields", text, '"Sword";Weapons/One-Handed;10;20;5;15;;;0.0039;1.2345;0;;;7')
+local back = ns.ParseTerm(text)
+for k, v in pairs(full) do eq("term: " .. k .. " read back", back[k], v) end
+eq("term: seven filters", ns.FilterCount(back), 7)
+eq("term: a text written by Auctionator", ns.ParseTerm(";Armor;0;0;0;0;0;0;0;5;2;;;0").maxPrice, 50000)
+eq("term: its zeros are not filters", ns.FilterCount(ns.ParseTerm(";Armor;0;0;0;0;0;0;0;5;2;;;0")), 3)
+eq("term: nothing at all", ns.MakeTerm({}), "")
+local name, words = ns.TermLabel(";Armor;;;10;20")
+eq("term: label without a name", name, "Any item")
+eq("term: filters in words", words, "Armor, level 10-20")
+check("filter: minimum above maximum refused", ns.FilterProblem({ minLevel = 20, maxLevel = 10 }) ~= nil)
+eq("filter: a normal range", ns.FilterProblem({ minLevel = 10, maxLevel = 20 }), nil)
+eq("match: price under the maximum", ns.MatchRow({ maxPrice = 100 }, { price = 100 }), true)
+eq("match: price above the maximum", ns.MatchRow({ maxPrice = 100 }, { price = 101 }), false)
+eq("match: price under the minimum", ns.MatchRow({ minPrice = 100 }, { price = 99 }), false)
+eq("match: unknown price kept", ns.MatchRow({ minPrice = 100 }, { price = 0 }), true)
+eq("match: item level", ns.MatchRow({ minIlvl = 10 }, { price = 1, ilvl = 9 }), false)
+eq("match: item level not known yet", ns.MatchRow({ minIlvl = 10 }, { price = 1 }), nil)
+eq("match: exact name, any case", ns.MatchRow({ name = "linen cloth", exact = true }, { price = 1, fullName = "Linen Cloth" }), true)
+eq("match: other name", ns.MatchRow({ name = "Linen", exact = true }, { price = 1, fullName = "Linen Cloth" }), false)
+eq("match: a sure refusal wins over an unknown", ns.MatchRow({ minIlvl = 10, maxPrice = 5, exact = true, name = "a" }, { price = 6 }), false)
+
 -- ---------------------------------------------------------- undercut
 eq("undercut: one copper below", ns.Undercut(500), 499)
 eq("undercut: never below 1", ns.Undercut(2), 1)

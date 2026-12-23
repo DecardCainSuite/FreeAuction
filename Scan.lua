@@ -124,6 +124,7 @@ end)
 -- Starts a scan. Returns true when the query was sent.
 function ns.StartScan()
     if scan then ns.Print("a scan is already running."); return false end
+    if ns.shop and ns.shop.searching then ns.Print("a search is running, try again in a moment."); return false end
     if not ns.ahOpen then ns.Print("open the auction house to start a scan."); return false end
     if not (C_AuctionHouse and C_AuctionHouse.SendBrowseQuery) then
         ns.Print("the auction house API is not available on this client.")

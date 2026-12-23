@@ -165,7 +165,7 @@ def window(size, title):
     d.text((W - 15.5 * Z, 12 * Z), "x", font=font(14), fill=(255, 209, 0, 255), anchor="mm")
     d.rectangle([5 * Z, H - 27 * Z, 165 * Z, H - 7 * Z], fill=(8, 8, 8, 255), outline=(110, 90, 50, 255), width=Z)
     d.text((70 * Z, H - 17 * Z), "28 g  60 s  44 c", font=font(12), fill=(255, 255, 255, 255), anchor="lm")
-    for i, t in enumerate(["Buy", "Sell", "Auctions", "Free Auction", "Shopping", "Selling"]):
+    for i, t in enumerate(["Buy", "Sell", "Auctions", "FreeAuction", "Shopping", "Selling"]):
         d.rectangle([(16 + i * 88) * Z, H, (100 + i * 88) * Z, H + 24 * Z], fill=(120, 84, 20, 255) if i == 3 else (40, 32, 24, 255), outline=(110, 90, 50, 255), width=Z)
         d.text(((58 + i * 88) * Z, H + 12 * Z), t, font=font(12), fill=(255, 255, 255, 255) if i == 3 else (255, 209, 0, 255), anchor="mm")
     return im
@@ -185,7 +185,7 @@ for i in range(1, len(lua.SCENES) + 1):
     root = lua[scene[3]] if scene[3] else lua.FreeAuctionAHPanel
     frame = lua.FAKEUI.Rect(root if scene[3] else lua.AuctionHouseFrame)
     fw, fh = frame.r - frame.l, frame.t - frame.b
-    img = Image.new("RGBA", (round(fw * Z), round(fh * Z)), (24, 22, 20, 255)) if scene[3] else window((800 * Z, 566 * Z), "Free Auction")
+    img = Image.new("RGBA", (round(fw * Z), round(fh * Z)), (24, 22, 20, 255)) if scene[3] else window((800 * Z, 566 * Z), "FreeAuction")
     CUT.clear()
     d = ImageDraw.Draw(img)
     for it in lua.DUMP(root).values():

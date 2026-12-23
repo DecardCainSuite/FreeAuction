@@ -11,6 +11,8 @@ local side = "lists"             -- what the left column shows: "lists" or "rece
 local listSel                    -- the selected list
 local editing                    -- { list, index }: the term being changed, { list }: the list being renamed
 local deleting                   -- the list or the term whose deletion waits for a second click
+local filter = {}                -- the filters of the search on screen (the name is in the search field)
+local filtering                  -- the filter panel is open
 local opened                     -- the result opened: { row, qty, pick, offers }
 
 local function Refresh() ns.RefreshPage() end
@@ -24,23 +26,60 @@ local function Answer(ok, msg)
     Refresh()
 end
 
+-- Puts a saved search on screen: its name in the field, its filters in the panel.
+local function LoadTerm(term)
+    filter = ns.ParseTerm(term)
+    ui.term:ClearFocus()
+    ui.term:Put(filter.name)
+    filter.name = nil
+    ui.filterPanel:Fill()
+end
+
+-- The search on screen as text: the name typed, with the filters. A name typed in quotes is an exact name, and
+-- a text with filters pasted from a list is read as such.
+local function TermOnScreen()
+    local text = ui.term:GetText() or ""
+    if text:find(";", 1, true) or text:find('^%s*".*"%s*$') then
+        local typed = ns.ParseTerm(text)
+        if text:find(";", 1, true) then filter = typed else filter.exact = typed.exact end
+        ui.term:ClearFocus()
+        ui.term:Put(typed.name)
+        ui.filterPanel:Fill()
+        text = typed.name
+    end
+    local f = ns.CopyFilter(filter)
+    f.name = text
+    return ns.MakeTerm(f)
+end
+
 local function Search(term)
     opened, deleting = nil, nil
     Say(nil)
-    ui.term:Put(term)
     ns.SearchFor(term, Answer)
+    if ns.shop.searching then filtering = nil end      -- refused at once: the panel stays, to correct it
+    Refresh()
+end
+local function SearchScreen() Search(TermOnScreen()) end
+local function SearchSaved(term) LoadTerm(term); Search(term) end
+
+local function ResetFilters()
+    filter = {}
+    ui.filterPanel:Fill()
     Refresh()
 end
 
+-- The name and the filters of a search, in words.
+local function Words(term) return ns.TermLabel(term, ns.RarityName) end
+
 local function SearchList(l)
-    opened, deleting = nil, nil
+    opened, deleting, filtering = nil, nil, nil
     Say(nil)
     ns.SearchTerms(l.name, l.terms, Answer)
     Refresh()
 end
 
 local function StopEditing()
-    if editing and editing.index then ui.term:SetText("") else ui.name:SetText("") end
+    if editing and editing.index then LoadTerm("") else ui.name:SetText("") end
     editing = nil
 end
 
@@ -65,8 +104,11 @@ end
 
 -- "Add to list" or, while a term is being changed, "Save term"
 local function SaveTerm()
-    local term = ui.term:GetText()
-    if editing and editing.index then
+    local term = TermOnScreen()
+    local why = ns.FilterProblem(filter)
+    if why then
+        Say(why, "bad")
+    elseif editing and editing.index then
         local ok, why = ns.ShopEditTerm(editing.list, editing.index, term)
         if ok then StopEditing(); Say("Search saved.", "good") else Say(why, "bad") end
     elseif listSel then
@@ -83,7 +125,12 @@ local function SaveTerm()
 end
 
 local function OpenRow(r)
-    opened = { row = r, qty = 1 }
+    ns.CompleteRow(r)
+    if r.commodity == nil then
+        Say("The game is still reading this item. Try again in a moment.", "bad")
+        return Refresh()
+    end
+    opened = { row = r, qty = r.commodity and r.filter and r.filter.quantity or 1 }
     Say(nil)
     local function Wanted() return opened ~= nil and opened.row == r end      -- false once another item is opened
     ns.WhenFree(function() ns.ListingsFor(r.key, function(ok, rows)
@@ -162,12 +209,13 @@ local function ListRows(shop)
         if l.open then
             for i, t in ipairs(l.terms) do
                 local current = editing and editing.list == l and editing.index == i
-                rows[#rows + 1] = { text = t, selected = current,
-                    onClick = function() listSel = l; Search(t) end,
+                local name, words = Words(t)
+                rows[#rows + 1] = { text = name, count = words ~= "" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
+                    selected = current, onClick = function() listSel = l; SearchSaved(t) end,
                     actions = {
                         { image = "pen", tip = "Change this search", fn = function()
                             listSel, editing = l, { list = l, index = i }
-                            ui.term:SetText(t)
+                            LoadTerm(t)
                             ui.term:SetFocus()
                             Refresh()
                         end },
@@ -185,7 +233,9 @@ end
 local function RecentRows(shop)
     local rows = {}
     for _, t in ipairs(shop.recent) do
-        rows[#rows + 1] = { text = t, flat = true, onClick = function() Search(t) end,
+        local name, words = Words(t)
+        rows[#rows + 1] = { text = name, count = words ~= "" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
+            flat = true, onClick = function() SearchSaved(t) end,
             actions = listSel and { { image = "plus", tip = "Add to \"" .. listSel.name .. "\"", fn = function()
                 local ok, why = ns.ShopAddTerm(listSel, t)
                 Say(ok and ("Added to \"" .. listSel.name .. "\".") or why, ok and "good" or "bad")
@@ -210,21 +260,33 @@ end
 
 local function RenderResults()
     local shop, rows = ns.shop, {}
-    for _, r in ipairs(shop.results or {}) do
+    local found, waiting = ns.ShopRows()
+    for _, r in ipairs(shop.searching and {} or found) do
         local gap, order = ScanGap(r.itemID, r.price)
         local hasPrice = r.price and r.price > 0
-        rows[#rows + 1] = { cells = { { name = r.name, itemID = r.itemID }, r.qty, hasPrice and r.price or "Open to see", gap },
+        rows[#rows + 1] = { cells = { { name = r.fullName or r.name, keep = r.fullName ~= nil, itemID = r.itemID }, r.qty, hasPrice and r.price or "Open to see", gap },
             sort = { [3] = hasPrice and r.price or 1e12, [4] = order },
             itemID = r.itemID, onClick = function() OpenRow(r) end }
     end
     local empty
-    if shop.searching then empty = { "Searching...", "The auction house is answering.", "search" }
-    elseif shop.term then empty = { "Nothing found for \"" .. shop.term .. "\"", "Check the spelling, or try a shorter word.", "search" }
+    local name, words = shop.term or "", ""
+    if shop.term and not shop.list then name, words = Words(shop.term) end
+    if shop.searching then
+        local n = #(shop.searching.list or {})
+        empty = { "Searching...", n > 0 and V.Group(n) .. " items read so far." or "The auction house is answering.", "search" }
+    elseif waiting > 0 then empty = { "Reading the items...", V.Group(waiting) .. " items still to check against the filters.", "search" }
+    elseif shop.term and #(shop.results or {}) > 0 then
+        empty = { "No item matches the filters", V.Group(#shop.results) .. " items were found before the price, item level and exact name filters.", "search" }
+    elseif shop.term then
+        empty = { "Nothing found for \"" .. name .. "\"", words ~= "" and "Check the spelling, or remove a filter: " .. words .. "."
+            or "Check the spelling, or try a shorter word.", "search" }
     else empty = { "Search the auction house", "Type an item name above, or click a search of your lists.", "search" } end
     ui.results:Set(rows, empty)
     ui.resultsPanel.title:SetText("Results")
     ui.resultsPanel.info:SetText(shop.searching and "Searching..."
-        or shop.term and ("%d item%s for \"%s\""):format(#rows, #rows == 1 and "" or "s", shop.term) or "")
+        or shop.term and ("%s item%s%s%s%s"):format(V.Group(#rows), #rows == 1 and "" or "s",
+            name ~= "Any item" and " for \"" .. name .. "\"" or "",
+            shop.capped and " (first pages only)" or "", words ~= "" and ", " .. words or "") or "")
 end
 
 local function RenderOffers()
@@ -305,11 +367,17 @@ local function Render()
         ui.cancel:ClearAllPoints()
         ui.cancel:SetPoint("RIGHT", field, "RIGHT", -4, 0)
     end
+    local n = ns.FilterCount(filter)
+    ui.filters.label:SetText(n > 0 and "Filters (" .. n .. ")" or "Filters")
+    if n > 0 or filtering then V.BorderColor(ui.filters, C.accent[1], C.accent[2], C.accent[3], 0.9) else V.BorderColor(ui.filters, 1, 1, 1, 0.10) end
+    ui.clear:SetShown(n > 0)
     ui.search:SetEnabled(not Busy())
     ui.search.why = "A search is running."
-    ui.resultsPanel:SetShown(opened == nil)
-    ui.offerPanel:SetShown(opened ~= nil)
-    if opened then RenderOffers() else RenderResults() end
+    ui.filterBox:SetShown(filtering and true or false)
+    ui.resultsPanel:SetShown(not filtering and opened == nil)
+    ui.offerPanel:SetShown(not filtering and opened ~= nil)
+    if filtering then ui.filterPanel:Paint(Busy())
+    elseif opened then RenderOffers() else RenderResults() end
 end
 
 -- ------------------------------------------------------------ building
@@ -338,12 +406,17 @@ local function Build(p)
     bar:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
     bar:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
     bar:SetHeight(36)
-    ui.term = V.Input(bar, 100, 24, { hint = "Search an item", image = "search", onEnter = function(s) Search(s:GetText()) end })
+    ui.term = V.Input(bar, 100, 24, { hint = "Search an item", image = "search", onEnter = SearchScreen })
     ui.term:SetPoint("LEFT", bar, "LEFT", 6, 0)
-    ui.term:SetPoint("RIGHT", bar, "RIGHT", -178, 0)
+    ui.term:SetPoint("RIGHT", bar, "RIGHT", -274, 0)
     ui.cancel = V.IconButton(ui.term, "close", 10, "Stop changing", function() StopEditing(); Refresh() end)
-    ui.search = V.Button(bar, "Search", 80, 24, function() Search(ui.term:GetText()) end, true)
-    ui.search:SetPoint("LEFT", ui.term, "RIGHT", 6, 0)
+    ui.filters = V.Button(bar, "Filters", 90, 24, function() filtering = not filtering or nil; Refresh() end)
+    ui.filters:SetPoint("LEFT", ui.term, "RIGHT", 6, 0)
+    ui.filters.tip = "Category, rarity, level, price..."
+    ui.clear = V.IconButton(ui.filters, "close", 9, "Clear the filters", ResetFilters)
+    ui.clear:SetPoint("RIGHT", ui.filters, "RIGHT", -1, 0)
+    ui.search = V.Button(bar, "Search", 80, 24, SearchScreen, true)
+    ui.search:SetPoint("LEFT", ui.filters, "RIGHT", 6, 0)
     ui.add = V.Button(bar, "Add to list", 80, 24, SaveTerm)
     ui.add:SetPoint("LEFT", ui.search, "RIGHT", 6, 0)
 
@@ -352,6 +425,7 @@ local function Build(p)
     res:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -8)
     res:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
     ui.resultsPanel = res
+    res.info:SetPoint("LEFT", res.title, "RIGHT", 16, 0)        -- a long search is cut, not drawn over the title
     ui.results = V.List(res.body, {
         { label = "Item", flex = true, kind = "item" },
         { label = "Available", w = 62, right = true },
@@ -359,6 +433,16 @@ local function Build(p)
         { label = "vs last scan", w = 84, kind = "state", drop = true },
     })
     ui.results:SetAllPoints(res.body)
+
+    -- right: the filters of the search, over the same area
+    local box = V.Panel(p, "Search filters")
+    box:SetPoint("TOPLEFT", bar, "BOTTOMLEFT", 0, -8)
+    box:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
+    box:Hide()
+    ui.filterBox = box
+    V.Back(box, "Results", function() filtering = nil; Refresh() end)
+    ui.filterPanel = ns.BuildFilters(box.body, { get = function() return filter end, changed = Refresh,
+        search = SearchScreen, reset = ResetFilters })
 
     -- right: the item opened, over the same area
     local off = V.Panel(p, "Buy")
@@ -400,8 +484,9 @@ end
 
 ns.AddPage("buy", { build = Build, render = Render, idle = function()
     if ns.shop.searching then return "Searching the auction house..." end
+    if filtering then return "Set the filters, then Search. Add to list keeps the search with its filters." end
     if opened and not opened.offers then return "Reading the offers..." end
     if opened then return opened.row.commodity and "Set the quantity, then Buy now." or "Choose an offer, then Buy now." end
-    if #(ns.shop.results or {}) > 0 then return "Click an item to see its offers." end
+    if #ns.ShopRows() > 0 then return "Click an item to see its offers." end
     return "Search an item, or a whole shopping list."
 end })

@@ -104,6 +104,19 @@ C_AuctionHouse = {
     GetCommoditySearchResultInfo = function(itemID, i) return FAKE.commodityRows[itemID][i] end,
 }
 FAKE.auctionInfo = {}
+
+-- the game's own table of categories and its rarity filters (a part of them)
+Enum.AuctionHouseFilter = { PoorQuality = 3, CommonQuality = 4, UncommonQuality = 5, RareQuality = 6, EpicQuality = 7, LegendaryQuality = 8, ArtifactQuality = 9 }
+local function Class(name, class, subs)
+    local c = { name = name, filters = { { classID = class } }, subCategories = subs }
+    return c
+end
+AuctionCategories = {
+    Class("Weapons", 2, { Class("One-Handed", 2, { Class("Swords", 2), Class("Daggers", 2) }), Class("Two-Handed", 2) }),
+    Class("Armor", 4, { Class("Cloth", 4, { Class("Head", 4) }), Class("Leather", 4) }),
+    Class("Consumables", 0),
+    { name = "WoW Token" },          -- no class filter: cannot be searched
+}
 FAKE.commodityRows = {}
 
 -- Strict part: only calls that Auctionator (Forever) makes. Anything else is nil here, as in the game,

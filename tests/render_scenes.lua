@@ -1,6 +1,7 @@
 -- The scenes drawn by tests/render.py: invented but plausible data, put in the fake game, then each page in
 -- the states a player meets. SCENES = { { name, function } }; after each one the visible widgets are read.
 
+FAKE.ahFull = true
 PanelTemplates_TabResize = function() end
 PanelTemplates_SelectTab = function() end
 PanelTemplates_DeselectTab = function() end
@@ -50,7 +51,7 @@ local function Bags(n)
     ns.drafts = {}
 end
 C_AuctionHouse.GetItemKeyInfo = function(key)
-    for _, t in ipairs(ITEMS) do if t[1] == key.itemID then return { isCommodity = t[5] } end end
+    for _, t in ipairs(ITEMS) do if t[1] == key.itemID then return { isCommodity = t[5], itemName = t[2] } end end
 end
 local function Browse(filter)
     FAKE.ahList = {}
@@ -122,6 +123,22 @@ SCENES = {
         Press(function(f) return f.data and f.data.cells and f.data.cells[1] == 45100 end, "offer")
     end },
     { "buy-7-edit", function() Label("Results"); Tip("Rename the list"); Tip("Delete the list") end },
+    { "buy-8-filters", function()
+        ns.Shop().lists[1].terms = { "Linen Cloth", ";Weapons/One-Handed;;;10;20;;;;5;3", '"Wool Cloth";;;;;;;;;;;;;40' }
+        ns.RefreshPage(); Label("Filters")
+    end },
+    { "buy-9-filled", function()
+        Press(function(f) return f.data and f.data.text == "Any item" end, "search with filters")
+        FAKE.ahList = {}; Answer(); Label("Filters (4)")
+    end },
+    { "buy-10-list", function() Press(function(f) return f.label and f.label.text:find("Uncommon") or f.label and f.label.text:find("Rare") end, "rarity") end },
+    { "buy-11-found", function()
+        Press(function(f) return f.label and f.label.text:find("Rare") end, "rarity")
+        Label("Search"); Browse(function(t) return t[4] == "Weapon" or t[4] == "Armor" end); Answer()
+    end },
+    { "buy-12-nomatch", function()
+        ns.SearchFor(";Weapons;;;;;;;900;", function() end); Browse(function(t) return t[4] == "Weapon" and t[7] end); Answer()
+    end },
     { "sell-1-empty", function() FAKE.bags = {}; ns.AHSelect("sell") end },
     { "sell-2-list", function()
         Bags(30); ns.shopIgnore = { [2934] = true }

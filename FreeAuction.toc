@@ -28,6 +28,7 @@ Shopping.lua
 Tooltip.lua
 AHView.lua
 UI.lua
+BuyFilters.lua
 BuyPage.lua
 SellPage.lua
 MinePage.lua

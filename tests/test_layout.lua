@@ -2,6 +2,7 @@
 -- nothing leaves the panel at several window sizes, with the game's and other addons' tabs handled by LibAHTab.
 
 local passed = 0
+FAKE.ahFull = true
 local function eq(name, got, want)
     if got ~= want then error(("FAIL: %s: got %s, want %s"):format(name, tostring(got), tostring(want)), 0) end
     passed = passed + 1
@@ -201,6 +202,62 @@ eq("first press asks, list kept", #ns.Shop().lists, 1)
 Click(Find(buy, function(x) return x.kind == "Button" and x.tip and x.tip:find("again", 1, true) end)
     or Find(buy, function(x) return x.kind == "Button" and x.tip == "Delete the list" end), "second press")
 eq("second press deletes the list", #ns.Shop().lists, 0)
+
+-- the filters: set in the panel, sent, kept in a list, loaded back
+local function Field(hint, n)
+    local seen = 0
+    return Find(buy, function(x) if x.kind == "EditBox" and x.hint and x.hint.text == hint then seen = seen + 1; return seen == (n or 1) end end)
+end
+local function Pick(f, label, choice)
+    Press(f, label)
+    Click(Find(f, function(x) return x.kind == "Button" and x.key and x.text and x.text.text and x.text.text:find(choice, 1, true) end), "choice " .. choice)
+end
+Type(Box(buy, "Search an item"), "")
+Press(buy, "Filters")
+truthy("filter panel open", HasText(buy, "Search filters"))
+Pick(buy, "Any", "Armor")
+Pick(buy, "Any", "Cloth")
+Pick(buy, "Any", "Head")
+Press(buy, "Armor")                       -- opens the list again: it must not stay open after the choice
+Click(Find(buy, function(x) return x.key == "Weapons" end), "another category")
+truthy("a new category clears the ones under it", HasText(buy, "Weapons") and not HasText(buy, "Cloth"))
+Pick(buy, "Any", "One-Handed")
+Type(Field("Min"), "20"); Type(Field("Max"), "10")
+Press(buy, "Search")
+truthy("a wrong range is said and the panel stays", HasText(panel, "minimum is above") and HasText(buy, "Search filters"))
+Type(Field("Max"), "30")
+truthy("filters counted on the button", Button(buy, "Filters (2)") ~= nil)
+Type(Box(buy, "Name of a new list"), "Swords")
+Press(buy, "New list")
+Press(buy, "Add to list")
+eq("the list keeps the filters", ns.Shop().lists[1].terms[1], ";Weapons/One-Handed;;;20;30")
+FAKE.sent = {}
+FAKE.ahList = { { itemKey = { itemID = 2589 }, minPrice = 50, totalQuantity = 500 } }
+Press(buy, "Search")
+eq("level sent", FAKE.sent[1].minLevel, 20)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+truthy("results shown after the search", not HasText(buy, "Search filters") and HasText(buy, "Item 2589"))
+truthy("the search in words", HasText(buy, "Weapons/One-Handed, level 20-30"))
+PressTip(buy, "Clear the filters")
+truthy("filters cleared", Button(buy, "Filters").label.text == "Filters")
+Click(Find(buy, function(x) return x.kind == "Button" and x.data and not x.data.cells and x.data.text == "Any item" end), "the saved search")
+truthy("a saved search brings its filters back", Button(buy, "Filters (2)") ~= nil)
+eq("and sends them", FAKE.sent[2].maxLevel, 30)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+Press(buy, "Filters")
+eq("fields filled", Field("Min"):GetText(), "20")
+Press(buy, "Reset all")
+eq("fields emptied", Field("Min"):GetText(), "")
+Type(Field("1"), "25")
+Type(Box(buy, "Search an item"), "ore")
+Press(buy, "Search")
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+ClickRow(buy, function(d) return d.itemID == 2589 end)
+truthy("quantity to buy filled in", Find(buy, function(x) return x.kind == "EditBox" and x:GetText() == "25" end) ~= nil)
+FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+Press(buy, "Results")
+PressTip(buy, "Clear the filters")
+NoError("filters")
 
 -- a commodity: quantity, then the game's own confirmation
 local function Open(id)
