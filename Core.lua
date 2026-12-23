@@ -2,7 +2,7 @@
 
 local ADDON, ns = ...
 local LFP = LibStub and LibStub("LibFreeProfiles-1.0", true)
-local PREFIX = "|cffff8a3dFree Auction|r: "
+local PREFIX = "|cffff8a3dFreeAuction|r: "
 
 function ns.Print(msg)
     if InCombatLockdown and InCombatLockdown() then return print(PREFIX .. msg) end
@@ -120,10 +120,10 @@ SlashCmdList["FREEAUCTION"] = function(msg)
         ns.Open(cmd)
     elseif cmd == "layout" then
         -- in the auction house tab: lists what sticks out of the panel
-        ns.AHLayoutCheck(function(line) print("Free Auction: " .. line) end)
+        ns.AHLayoutCheck(function(line) print("FreeAuction: " .. line) end)
     elseif cmd == "diag" then
         -- one paste gives everything needed to read a failure: calls, state, last actions and errors
-        ns.API.Diagnose(ns.Store(), function(line) print("Free Auction: " .. line) end)
+        ns.API.Diagnose(ns.Store(), function(line) print("FreeAuction: " .. line) end)
     elseif cmd == "" then
         ns.Toggle()
     else

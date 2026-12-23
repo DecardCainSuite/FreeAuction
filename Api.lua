@@ -325,7 +325,7 @@ end
 
 -- Prints everything needed to read a failure in one paste: calls, state, last actions, last errors.
 function API.Diagnose(db, say)
-    say("Free Auction diagnostic")
+    say("FreeAuction diagnostic")
     local missing = API.Missing()
     say("calls missing from the client: " .. (#missing == 0 and "none" or table.concat(missing, ", ")))
     say("auction house open: " .. tostring(ns.ahOpen and true or false))

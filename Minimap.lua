@@ -6,7 +6,7 @@ local ICON_NAME = "FreeAuction"
 local Icon
 
 local function Tooltip(tt)
-    tt:AddLine("Free Auction")
+    tt:AddLine("FreeAuction")
     tt:AddLine("|cffffffffLeft-click|r  open the window", 0.8, 0.8, 0.8)
     tt:AddLine("|cffffffffSlash|r  /fah scan, /fah sales", 0.8, 0.8, 0.8)
 end
@@ -22,7 +22,7 @@ loader:SetScript("OnEvent", function(self)
 
     local obj = LDB:NewDataObject(ICON_NAME, {
         type = "launcher",
-        text = "Free Auction",
+        text = "FreeAuction",
         icon = "Interface\\AddOns\\" .. ADDON .. "\\Media\\icon",
         OnClick = function() ns.Toggle() end,
         OnTooltipShow = Tooltip,

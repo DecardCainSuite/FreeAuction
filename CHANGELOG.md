@@ -10,6 +10,7 @@
 - **Fixed**: the deposit and the duration of a posting. The addon gave the game a number of hours where it expects the first, second or third duration, so the deposit shown was far too high.
 - **Fixed**: stacks in My auctions were compared with the scan at a wrong price.
 - **Window**: when the auction house is open, the window is a tab in it. Options, Profiles and Sales stay in the standalone window.
+- **New icon**, and the name is written FreeAuction everywhere.
 - **Diagnostics**: `/fah diag` prints the state of the auction house calls and the last actions and errors.
 
 ## Free Auction 0.1.0 (unreleased)

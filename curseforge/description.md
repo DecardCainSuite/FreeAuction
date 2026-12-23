@@ -1,38 +1,81 @@
-# Free Auction — CurseForge
+# FreeAuction — CurseForge
 
 ## Fields
 
-- **Project name:** Free Auction
-- **Summary:** Auction house prices in your item tooltips, a warning when you post too low, and a sales and purchase history per character.
-- **Main category:** Auction
+- **Project name:** FreeAuction
+- **Summary:** Shopping lists with filters, guided posting of your bags, undercut check, sales history and scanned prices in tooltips, in a tab of the auction house.
+- **Main category:** Auction & Economy
+- **Logo:** `images/FreeAuction-logo-1024.png` (the 400 px version is there if needed)
+
+## Gallery (title — description)
+
+1. `images/fauc_1.png` — **FreeAuction** — The auction house, in one clear window.
+2. `images/fauc_2.png` — **Buy from your shopping lists** — Search a whole list in one click and compare every offer with your last scan.
+3. `images/fauc_3.png` — **Filters that stay with the search** — Category, rarity, level, price and more, saved in your shopping lists.
+4. `images/fauc_4.png` — **Post your bags, item by item** — Each item opens with its price ready: click Post or Skip.
+5. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the lowest price of your last scan.
+6. `images/fauc_6.png` — **What you sold, day by day** — Totals, a chart per day and every operation, for each character.
+7. `images/fauc_7.png` — **Scan once, see prices anywhere** — The lowest scanned price in item tooltips, and what your bags are worth.
 
 ---
 
 ## Description (paste into the Markdown editor)
 
-# Free Auction
+# FreeAuction
 
-Auction house prices in your item tooltips, a warning when you post too low, and a sales and purchase history per character.
+The auction house of WoW Forever in one clear window: shopping lists, guided posting, an undercut check and your sales history. It opens as a **tab in the game's own auction house**.
 
-## Prices in tooltips
+## Buy
 
-- Press **Scan** while the auction house is open. Nothing scans on its own.
-- The lowest price of the last scan appears at the end of item tooltips, with the age of that price.
-- Tooltips never send a request to the auction house.
-- A scan reads one page at a time, waits for the game's throttle and stops after 60 pages. A scan the game interrupts keeps the prices it already read.
+- **Shopping lists**: keep the items you buy often and search a whole list in one click. Recent searches are kept too.
+- **Search filters**: category, rarity, level, item level, price range, exact name and quantity to buy. A search saved in a list keeps its filters.
+- Every result shows the quantity available, the lowest price and the gap to your last scan.
+- Open an item to see its current offers, set the quantity and check the total before you buy.
+- Commodities go through the game's own confirmation. For equipment the price is read again first, and the purchase is refused if it changed.
+
+## Sell
+
+- Your bags by category, with what is ready to post, already listed or ignored.
+- Choose an item to see its current offers, the deposit and what you will receive.
+- The price is set **one copper under the lowest offer**, and matches it when that offer is yours. You can always type your own.
+- **Post the list** goes through your items one by one: click **Post** or **Skip**.
+
+## My auctions
+
+- Your running auctions against the lowest price of your last scan, with the gap in percent.
+- Show only the undercut ones, and cancel an auction from the same page.
+
+## Sales
+
+- What you sold and bought, for each character, over the last 7, 14 or 30 days.
+- Totals, a chart per day and the list of operations.
+
+## Scan and tooltips
+
+- Press **Scan now** with the auction house open. Nothing scans on its own.
+- Item tooltips then show the lowest scanned price and its age. A tooltip never sends a request to the auction house.
+- The Scan page also shows what your bags are worth at the scanned prices.
 
 ## Low-price warning
 
-- Posting an item below a set share of its lowest scanned price (80 % by default, from 50 to 100 % in Options) prints a warning, with an optional sound.
-- The posting is never blocked or changed.
+- Posting below a share of the lowest scanned price prints a warning, with an optional sound. The default is 80 %, and you can set it in Options.
+- It is only a warning: the posting is never blocked or changed.
 
-## Sales and purchases
+## Commands
 
-- Sold auctions, bought auctions and won bids are recorded per character: item, quantity, price and time, with totals per day.
-- Commodity purchases are priced from the listing when they are confirmed.
-- Nothing is bought, sold or changed by the addon.
+- `/fah` opens the window
+- `/fah buy`, `/fah sell`, `/fah mine`, `/fah sales` open a page
+- `/fah scan` starts a scan
+- `/fah diag` prints a diagnostic to join to a bug report
 
-## Window
+## Free Hub
 
-- `/fah` opens Free Auction: Scan, Sales, Options and Profiles tabs.
-- Free Hub can hold the window and its minimap button.
+FreeAuction works on its own. With **Free Hub** installed, its options, profiles and sales chart open inside the hub next to the other Free addons, and a single minimap button replaces theirs.
+
+## Notes
+
+- Built for WoW Forever.
+- The addon never buys, posts or cancels by itself: each action starts with your click.
+- A scan reads the auction house page by page and waits for the game's throttle. A scan the game interrupts keeps the prices it already read.
+- Prices and sales are saved on your computer only.
+- Bug reports and ideas are welcome in the comments.

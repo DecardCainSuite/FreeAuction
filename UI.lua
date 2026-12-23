@@ -112,7 +112,7 @@ end
 
 -- ------------------------------------------------------------ Free Hub window: Options, Profiles, Sales
 
-local hubKit = UI:New({ name = "FreeAuctionHubWindow", title = "Free Auction",
+local hubKit = UI:New({ name = "FreeAuctionHubWindow", title = "FreeAuction",
                         sub = "Settings, profiles and sales. Buying and selling are in the auction house",
                         addon = ADDON, icon = MEDIA .. "icon", circle = MEDIA .. "circle", shadow = MEDIA .. "shadow",
                         w = 980, h = 640 })
@@ -136,7 +136,7 @@ local function BuildHub()
     c:Section("Tooltips")
     c:Hint("The lowest price of the last scan appears at the end of an item tooltip, with the age of the scan. Nothing is sent to the auction house for it.", true)
 
-    kit:ProfilesPage(hubPages.profiles, { mgr = function() return ns.profiles end, title = "Free Auction" })
+    kit:ProfilesPage(hubPages.profiles, { mgr = function() return ns.profiles end, title = "FreeAuction" })
 
     -- the same page as in the auction house, inside the margins of the window
     local area = CreateFrame("Frame", nil, hubPages.sales)

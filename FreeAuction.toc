@@ -1,5 +1,5 @@
 ## Interface: 16001
-## Title: Free Auction
+## Title: FreeAuction
 ## Notes: Auction house: shopping lists, a posting list to post at the lowest price, undercut check and sales history per character. /fah
 ## Category: Auction
 ## Author: DecardCain
