@@ -166,5 +166,5 @@ function ns.Open(tab)
     BuildHub()
     if not hubKit.frame:IsShown() then ns.Toggle() end
     if tab == "sales" then hubKit:Select(tab)
-    elseif tab then ns.Print("open the auction house: this page is in its Free Auction tab.") end
+    elseif tab then ns.Print("open the auction house: this page is in its FreeAuction tab.") end
 end

@@ -126,18 +126,20 @@ end
 
 -- ------------------------------------------------------------ posting
 
--- Deposit the game asks for this posting. Returns the copper amount, or nil and the reason.
+-- Deposit the game asks for this posting (hours: 2, 8 or 24). Returns the copper amount, or nil and the reason.
 function API.Deposit(bag, slot, commodity, hours, qty)
+    local duration = ns.DurationIndex(hours)
+    if not duration then return nil, "Duration refused: " .. tostring(hours) .. " h." end
     if not ItemLocation then return nil, "ItemLocation is not available on this client." end
     local loc = ItemLocation:CreateFromBagAndSlot(bag, slot)
     if not loc:IsValid() then return nil, "The item is no longer in the bag." end
     local ok, value
     if commodity then
         if not API.Has("CalculateCommodityDeposit") then return nil, "CalculateCommodityDeposit is not available on this client." end
-        ok, value = Try(function() return C_AuctionHouse.CalculateCommodityDeposit(C_Item.GetItemID(loc), hours, qty) end)
+        ok, value = Try(function() return C_AuctionHouse.CalculateCommodityDeposit(C_Item.GetItemID(loc), duration, qty) end)
     else
         if not API.Has("CalculateItemDeposit") then return nil, "CalculateItemDeposit is not available on this client." end
-        ok, value = Try(C_AuctionHouse.CalculateItemDeposit, loc, hours, qty)
+        ok, value = Try(C_AuctionHouse.CalculateItemDeposit, loc, duration, qty)
     end
     if not ok then return nil, "Deposit calculation refused by the game: " .. tostring(value) end
     return tonumber(value)
@@ -147,7 +149,8 @@ end
 -- the caller waits for it. Returns true, or false and the reason.
 -- Price and quantity are sent exactly as given: nothing is rounded or changed here.
 function API.Post(bag, slot, commodity, hours, qty, price)
-    if not ns.ValidDuration(hours) then return false, "Duration refused: " .. tostring(hours) .. " h." end
+    local duration = ns.DurationIndex(hours)
+    if not duration then return false, "Duration refused: " .. tostring(hours) .. " h." end
     if not price or price < 1 or price ~= math.floor(price) then return false, "Price refused before sending." end
     if not qty or qty < 1 or qty ~= math.floor(qty) then return false, "Quantity refused before sending." end
     if not ItemLocation then return false, "ItemLocation is not available on this client." end
@@ -156,11 +159,11 @@ function API.Post(bag, slot, commodity, hours, qty, price)
     local ok, err
     if commodity then
         if not API.Has("PostCommodity") then return false, "PostCommodity is not available on this client." end
-        ok, err = Try(C_AuctionHouse.PostCommodity, loc, hours, qty, price)
+        ok, err = Try(C_AuctionHouse.PostCommodity, loc, duration, qty, price)
     else
         if not API.Has("PostItem") then return false, "PostItem is not available on this client." end
         -- bid nil, buyout = price: the same shape TSM sends when it posts with a buyout only
-        ok, err = Try(C_AuctionHouse.PostItem, loc, hours, qty, nil, price)
+        ok, err = Try(C_AuctionHouse.PostItem, loc, duration, qty, nil, price)
     end
     if not ok then return false, "The game refused the posting: " .. tostring(err) end
     return true

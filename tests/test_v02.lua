@@ -14,6 +14,8 @@ end
 -- ---------------------------------------------------------- durations
 check("duration 2 h allowed", ns.ValidDuration(2))
 check("duration 8 h allowed", ns.ValidDuration(8))
+check("the game gets the rank of the duration", ns.DurationIndex(2) == 1 and ns.DurationIndex(8) == 2 and ns.DurationIndex(24) == 3)
+check("other durations have no rank", ns.DurationIndex(1) == nil and ns.DurationIndex(48) == nil)
 check("duration 24 h allowed", ns.ValidDuration(24))
 check("duration 12 h refused on Forever", not ns.ValidDuration(12))
 check("duration nil refused", not ns.ValidDuration(nil))

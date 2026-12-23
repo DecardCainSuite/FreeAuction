@@ -133,13 +133,21 @@ truthy("still on the list", Button(sell, "Post the list") ~= nil)
 Choose({ { itemKey = { itemID = 2589 }, minPrice = 1100, totalQuantity = 30 } })
 Type(Money(sell).box.s, "10")
 local qty = Find(sell, function(x) return x.box and x.box.kind == "EditBox" end).box
+-- the deposit follows the duration and the quantity (values read in game: 1c, 7c, 22c for one unit)
+local function DepositShown(copper) return HasText(sell, ns.V.Coins(copper)) end
+Type(qty, "1")
+Press(sell, "24 h"); truthy("deposit for 24 h", DepositShown(22))
+Press(sell, "2 h"); truthy("deposit for 2 h", DepositShown(1))
+Press(sell, "8 h"); truthy("deposit for 8 h", DepositShown(7))
+Type(qty, "3"); truthy("deposit for 3 units", DepositShown(21))
+truthy("no deposit alert", not HasText(sell, "The deposit is more"))
 Type(qty, "3")
 Press(sell, "2 h")
 FAKE.calls.postedCommodity = nil
 Press(sell, "Post")
 local sent = FAKE.calls.postedCommodity or {}
 eq("Post sends the typed unit price", sent.unit, 1000)
-eq("Post sends the duration on screen", sent.hours, 2)
+eq("Post sends the duration on screen: 2 h is the first one", sent.duration, 1)
 eq("Post sends the quantity on screen", sent.qty, 3)
 eq("Post is off until the game answers", Button(sell, "Post").enabled, false)
 FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 5001)
