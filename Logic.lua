@@ -371,6 +371,122 @@ function ns.NetProceeds(total)
     return math.floor((total or 0) * ns.AFTER_CUT)
 end
 
+-- ------------------------------------------------------------ search terms with filters
+
+-- A search is kept as text, in the lists and the recent searches. Without filter it is the name alone. With
+-- filters it is the text Auctionator writes, so its searches can be pasted here:
+--   name;category;item level min;max;level min;max;crafted level min;max;price min;max (gold);rarity;tier;expansion;quantity
+-- "name" in quotes is an exact name. The crafted level, tier and expansion are not used by this addon.
+-- filter = { name, exact, category, minIlvl, maxIlvl, minLevel, maxLevel, minPrice, maxPrice (copper), quality, quantity }
+local FIELDS = { "name", "category", "minIlvl", "maxIlvl", "minLevel", "maxLevel", false, false, "minPrice", "maxPrice",
+                 "quality", false, false, "quantity" }
+local FILTERS = { "category", "minIlvl", "maxIlvl", "minLevel", "maxLevel", "minPrice", "maxPrice", "quality", "quantity" }
+
+local function Trim(s) return ((s or ""):gsub("^%s+", ""):gsub("%s+$", "")) end
+
+function ns.ParseTerm(term)
+    local f, i = {}, 0
+    for part in (Trim(term) .. ";"):gmatch("([^;]*);") do
+        i = i + 1
+        local key = FIELDS[i]
+        part = Trim(part)
+        if key == "name" or key == "category" then
+            f[key] = part
+        elseif key then
+            local n = tonumber(part)
+            if n and (key == "minPrice" or key == "maxPrice") then n = math.floor(n * 10000 + 0.5) end
+            -- rarity 0 is Poor; a 0 anywhere else means "not set"
+            if n and n >= 0 and (n > 0 or key == "quality") then f[key] = n end
+        end
+    end
+    local quoted = f.name:match('^"(.*)"$')
+    if quoted then f.name, f.exact = Trim(quoted), true end
+    if f.category == "" then f.category = nil end
+    if f.name == "" then f.exact = nil end
+    return f
+end
+
+function ns.MakeTerm(f)
+    local name = Trim((f.name or ""):gsub("[;\"]", " "))
+    local parts = {}
+    for i, key in ipairs(FIELDS) do
+        local v = key and f[key]
+        if key == "name" then v = f.exact and name ~= "" and '"' .. name .. '"' or name
+        elseif v and (key == "minPrice" or key == "maxPrice") then v = ("%.4f"):format(v / 10000):gsub("0+$", ""):gsub("%.$", "") end
+        parts[i] = v and tostring(v) or ""
+    end
+    return (table.concat(parts, ";"):gsub(";+$", ""))
+end
+
+-- How many filters are set (a minimum with its maximum counts once; the exact name counts).
+function ns.FilterCount(f)
+    local n = 0
+    for _, on in ipairs({ f.exact or false, f.category or false, f.quality or false, f.quantity or false, f.minIlvl or f.maxIlvl or false,
+                          f.minLevel or f.maxLevel or false, f.minPrice or f.maxPrice or false }) do
+        if on then n = n + 1 end
+    end
+    return n
+end
+
+function ns.CopyFilter(f)
+    local c = { name = f.name, exact = f.exact }
+    for _, key in ipairs(FILTERS) do c[key] = f[key] end
+    return c
+end
+
+-- The reason why a filter cannot be searched, or nil.
+function ns.FilterProblem(f)
+    for _, d in ipairs({ { "minLevel", "maxLevel", "Level" }, { "minIlvl", "maxIlvl", "Item level" }, { "minPrice", "maxPrice", "Price" } }) do
+        if f[d[1]] and f[d[2]] and f[d[1]] > f[d[2]] then return d[3] .. ": the minimum is above the maximum." end
+    end
+end
+
+local function Range(label, a, b, show)
+    show = show or tostring
+    if a and b then return label .. " " .. (a == b and show(a) or show(a) .. "-" .. show(b)) end
+    return label .. (a and " from " .. show(a) or " up to " .. show(b))
+end
+
+-- The two texts shown for a search: its name, and its filters in words ("" without filter).
+-- rarity turns a rarity number into its name (given by the interface).
+local function Short(copper)          -- "5g 20s": the parts that are not 0
+    local out = {}
+    for _, p in ipairs({ { math.floor(copper / 10000), "g" }, { math.floor(copper % 10000 / 100), "s" }, { copper % 100, "c" } }) do
+        if p[1] > 0 then out[#out + 1] = p[1] .. p[2] end
+    end
+    return table.concat(out, " ")
+end
+function ns.TermLabel(term, rarity)
+    local f, out = ns.ParseTerm(term), {}
+    if f.exact then out[#out + 1] = "exact name" end
+    if f.category then out[#out + 1] = f.category end
+    if f.quality then out[#out + 1] = rarity and rarity(f.quality) or "rarity " .. f.quality end
+    if f.minLevel or f.maxLevel then out[#out + 1] = Range("level", f.minLevel, f.maxLevel) end
+    if f.minIlvl or f.maxIlvl then out[#out + 1] = Range("item level", f.minIlvl, f.maxIlvl) end
+    if f.minPrice or f.maxPrice then out[#out + 1] = Range("price", f.minPrice, f.maxPrice, Short) end
+    if f.quantity then out[#out + 1] = "buy " .. f.quantity end
+    return f.name ~= "" and f.name or "Any item", table.concat(out, ", ")
+end
+
+-- The filters the game does not apply itself: exact name, item level, price.
+-- row = { fullName, ilvl, price }. Returns true, false, or nil while the game has not given the name or the
+-- item level yet. A row without a price (0: the game gives none in its summary) is kept: it may match.
+function ns.MatchRow(f, row)
+    local price = row.price or 0
+    if price > 0 and ((f.minPrice and price < f.minPrice) or (f.maxPrice and price > f.maxPrice)) then return false end
+    local unknown = false
+    if f.minIlvl or f.maxIlvl then
+        if not row.ilvl then unknown = true
+        elseif (f.minIlvl and row.ilvl < f.minIlvl) or (f.maxIlvl and row.ilvl > f.maxIlvl) then return false end
+    end
+    if f.exact then
+        if not row.fullName then unknown = true
+        elseif row.fullName:lower() ~= f.name:lower() then return false end
+    end
+    if unknown then return nil end
+    return true
+end
+
 -- ------------------------------------------------------------ shopping lists
 
 -- shop = { lists = { { name, open, terms = { "..." } } }, recent = { "..." } }
@@ -387,7 +503,7 @@ end
 
 function ns.ShopAddTerm(list, term)
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return false, "Type a term first." end
+    if term == "" then return false, "Type a name, or set a filter." end
     for _, t in ipairs(list.terms) do
         if t:lower() == term:lower() then return false, "Already in the list." end
     end
@@ -428,7 +544,7 @@ end
 -- Changes the term at index: trimmed, not empty, and not a duplicate of another term of the list.
 function ns.ShopEditTerm(list, index, term)
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return false, "Type a term first." end
+    if term == "" then return false, "Type a name, or set a filter." end
     if not list.terms[index] then return false, "No such term." end
     for i, t in ipairs(list.terms) do
         if i ~= index and t:lower() == term:lower() then return false, "Already in the list." end

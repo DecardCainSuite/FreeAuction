@@ -2,6 +2,7 @@
 
 - **New look**: every page of the auction house tab is rebuilt in the style of the Free suite, with panels, sortable tables, item icons, quality colors and coins. A line at the bottom always says what is going on.
 - **Buy**: shopping lists and recent searches on the left, results on the right with the gap to your last scan. Open an item to see its current offers, set the quantity and buy. Commodities go through the game's confirmation; for equipment the price is read again first, and the purchase is refused if it changed.
+- **Search filters**: category, rarity, level, item level, price, exact name and the quantity to buy, behind the Filters button of the Buy page. Shopping lists and recent searches keep the filters. A search now reads all its pages, up to twenty, instead of the first one.
 - **Sell**: your bags by category, and the list of what is ready to post. An item shows its current offers, the deposit and what you receive. The price is set one copper under the lowest offer, and matches it when that offer is yours. "Post the list" goes through the items one by one with Post and Skip.
 - **My auctions**: your auctions with their position against the last scan, a filter for the undercut ones, and Cancel. A cancelled auction comes back through the game's mailbox.
 - **Sales**: what you sold or bought by character over 7, 14 or 30 days, with a chart per day and the list of operations. Also in Free Hub.

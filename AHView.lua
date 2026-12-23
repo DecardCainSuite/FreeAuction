@@ -186,6 +186,7 @@ end
 local waiting = false
 local dataFrame = CreateFrame("Frame")
 dataFrame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+pcall(dataFrame.RegisterEvent, dataFrame, "ITEM_KEY_ITEM_INFO_RECEIVED")     -- the same for a row of a search
 dataFrame:SetScript("OnEvent", function()
     if waiting then return end
     waiting = true
@@ -771,7 +772,7 @@ end
 -- ------------------------------------------------------------ side list
 
 -- Rows of text with small actions at the right, for the shopping lists.
--- T:Set(rows, empty): rows = { { text, count, head, open, selected, onClick, warn, actions = { { image, tip, fn, danger } } } }
+-- T:Set(rows, empty): rows = { { text, count (grey, after the text), tip, head, open, selected, onClick, warn, actions = { { image, tip, fn, danger } } } }
 function V.Tree(parent)
     local ROW, MAXA = 23, 3
     local T = CreateFrame("Frame", nil, parent)
@@ -805,6 +806,8 @@ function V.Tree(parent)
             row.acts[k] = b
         end
         row:SetScript("OnClick", function(s) if s.data and s.data.onClick then s.data.onClick() end end)
+        row:SetScript("OnEnter", function(s) ShowTip(s, s.data and s.data.tip) end)
+        row:SetScript("OnLeave", HideTip)
         return row
     end
     local function Paint(row, d)

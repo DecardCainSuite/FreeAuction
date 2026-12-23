@@ -10,6 +10,7 @@ end
 local function truthy(name, v) eq(name, v and true or false, true) end
 
 FAKE.sent = {}
+FAKE.ahFull = true          -- one page unless a check says otherwise
 FAKE.calls = {}
 FAKE.fire("ADDON_LOADED", "FreeAuction")
 FAKE.fire("PLAYER_LOGIN")
@@ -50,6 +51,65 @@ ns.SearchFor("again", function(ok) got = ok end)
 truthy("buy: a new search is accepted after a timeout", got == nil)
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 eq("buy: second search answered", got, true)
+
+-- filters: what goes to the game, what is applied to the answer
+FAKE.sent = {}
+local listNow = FAKE.ahList
+ns.SearchFor(";Armor/Cloth;;;10;20;;;0.01;0.2;2", function(ok) got = ok end)
+local q = FAKE.sent[1]
+eq("filters: empty name sent as an empty text", q.searchString, "")
+eq("filters: level sent to the game", q.minLevel .. "-" .. q.maxLevel, "10-20")
+eq("filters: rarity sent to the game", q.filters[1], Enum.AuctionHouseFilter.UncommonQuality)
+eq("filters: category sent to the game", q.itemClassFilters, AuctionCategories[2].subCategories[1].filters)
+FAKE.ahList = { { itemKey = { itemID = 1 }, minPrice = 99, totalQuantity = 1 }, { itemKey = { itemID = 2 }, minPrice = 100, totalQuantity = 1 },
+                { itemKey = { itemID = 3 }, minPrice = 2001, totalQuantity = 1 } }
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+eq("filters: price applied to the answer", #ns.ShopRows(), 1)
+eq("filters: the right row stays", ns.ShopRows()[1].itemID, 2)
+
+FAKE.sent, got, gotMsg = {}, nil, nil
+ns.SearchFor(";No such thing", function(ok, msg) got, gotMsg = ok, msg end)
+eq("filters: unknown category refused", got, false)
+eq("filters: and nothing sent", #FAKE.sent, 0)
+ns.SearchFor(";Armor;;;20;10", function(ok, msg) got, gotMsg = ok, msg end)
+truthy("filters: wrong range refused", gotMsg:find("minimum", 1, true))
+
+-- several pages: all read before the answer; the wait starts again at each page
+FAKE.ahFull, FAKE.more, got = false, 0, nil
+ns.SearchFor("cloth", function(ok) got = ok end)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+eq("pages: the second one is asked", FAKE.more, 1)
+eq("pages: not finished yet", got, nil)
+eq("pages: no scan meanwhile", ns.StartScan(), false)
+FAKE.ahFull = true
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { { itemKey = { itemID = 4 }, minPrice = 5, totalQuantity = 1 } })
+eq("pages: finished", got, true)
+eq("pages: rows of both pages", #ns.ShopRows(), 4)
+FAKE.ahFull, got = false, nil
+ns.SearchFor("cloth", function(ok) got = ok end)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+FAKE.runAllTimers(10)
+eq("pages: a page without answer shows what was read", got and #ns.ShopRows(), 3)
+eq("pages: and says it is partial", ns.shop.capped, true)
+FAKE.more, got = 0, nil
+ns.SearchFor("cloth", function(ok) got = ok end)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+for i = 1, 40 do FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", {}) end
+eq("pages: a wide search stops", FAKE.more, 19)
+FAKE.ahFull, got = true, nil
+
+-- a name the game gives late: the row waits, then appears
+local keyInfo = C_AuctionHouse.GetItemKeyInfo
+C_AuctionHouse.GetItemKeyInfo = function() return nil end
+ns.SearchFor('"Late Item"', function(ok) got = ok end)
+eq("exact: quotes are not sent", FAKE.sent[#FAKE.sent].searchString, "Late Item")
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+eq("exact: rows without a name wait", select(2, ns.ShopRows()), 3)
+C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = true, itemName = key.itemID == 2 and "Late item" or "Late Item of Fire" } end
+eq("exact: only the same name is kept", #ns.ShopRows(), 1)
+eq("exact: its kind is known too", ns.ShopRows()[1].commodity, true)
+C_AuctionHouse.GetItemKeyInfo = keyInfo
+FAKE.ahList = listNow
 
 -- ============================================================ SELL
 FAKE.bagItem = { link = "item:100", count = 5, commodity = true }
