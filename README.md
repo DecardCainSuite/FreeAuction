@@ -1,7 +1,7 @@
 <p align="center"><img src="curseforge/images/FreeAuction-logo-400.png" width="120" alt="FreeAuction logo"></p>
 <h1 align="center">FreeAuction</h1>
 <p align="center">Shopping lists with filters, guided posting of your bags, undercut check, sales history and scanned prices in tooltips, in a tab of the auction house.</p>
-<p align="center">WoW Forever (1.60.1) · <code>/fah</code></p>
+<p align="center">version <b>0.2.0</b> · WoW Forever (1.60.1) · <code>/fah</code></p>
 
 ![FreeAuction](curseforge/images/fauc_1.png)
 
@@ -19,6 +19,9 @@
 <tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_6.png" alt="What you sold, day by day"><br><b>What you sold, day by day</b><br><sub>Totals, a chart per day and every operation, for each character.</sub></td>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_7.png" alt="Scan once, see prices anywhere"><br><b>Scan once, see prices anywhere</b><br><sub>The lowest scanned price in item tooltips, and what your bags are worth.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><img src="curseforge/images/fauc_8.png" alt="Your sales chart, anywhere"><br><b>Your sales chart, anywhere</b><br><sub>Open it with /fah away from the auction house, or in Free Hub.</sub></td>
 </tr>
 </table>
 

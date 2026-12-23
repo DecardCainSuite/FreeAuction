@@ -16,6 +16,7 @@
 5. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the lowest price of your last scan.
 6. `images/fauc_6.png` — **What you sold, day by day** — Totals, a chart per day and every operation, for each character.
 7. `images/fauc_7.png` — **Scan once, see prices anywhere** — The lowest scanned price in item tooltips, and what your bags are worth.
+8. `images/fauc_8.png` — **Your sales chart, anywhere** — Open it with /fah away from the auction house, or in Free Hub.
 
 ---
 
