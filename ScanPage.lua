@@ -38,7 +38,7 @@ local function Render()
     RenderScan()
     local rows, byID, total, without = {}, {}, 0, 0
     for _, b in ipairs(ns.API.BagItems()) do
-        if b.itemID and not b.bound then
+        if b.itemID and not b.bound and not b.refused then
             local e = byID[b.itemID]
             if e then e.qty = e.qty + b.count else byID[b.itemID] = { name = b.name, qty = b.count } end
         end

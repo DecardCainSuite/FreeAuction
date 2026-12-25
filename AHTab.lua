@@ -116,7 +116,10 @@ local function Build()
     content:SetPoint("BOTTOMRIGHT", strip, "TOPRIGHT", -8, 8)
 
     panel:SetScript("OnShow", function() ShowPage(current) end)
-    panel:SetScript("OnHide", function() if tab and PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end end)
+    panel:SetScript("OnHide", function()
+        ns.DropPurchase()        -- a price nobody sees any more is not left waiting
+        if tab and PanelTemplates_DeselectTab then PanelTemplates_DeselectTab(tab) end
+    end)
 
     -- LibAHTab (MIT, plusmouse) is the shared way to add a tab: it hides the panels of every other tab
     -- (the game's and other addons') when this one is selected, and the reverse. Auctionator and

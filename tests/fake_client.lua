@@ -5,6 +5,8 @@ SlashCmdList = {}
 FAKE = { printed = {}, timers = {}, frames = {}, now = 1800000000, ahFull = false, ahList = {}, sent = {}, more = 0 }
 
 function time() return FAKE.now end
+function GetTime() return FAKE.clock or 0 end
+function GetMoney() return FAKE.money or 1000000 end
 function GetRealmName() return "Test" end
 function UnitName() return "Tester" end
 function InCombatLockdown() return false end
@@ -99,7 +101,9 @@ C_AuctionHouse = {
     GetAuctionInfoByID = function(id) return FAKE.auctionInfo[id] end,
     PlaceBid = function(id, amount) FAKE.bids = (FAKE.bids or 0) + 1; return true end,
     StartCommoditiesPurchase = function(itemID, qty) FAKE.commodityStarted = { itemID = itemID, qty = qty }; return true end,
-    ConfirmCommoditiesPurchase = function(itemID, qty) return true end,
+    ConfirmCommoditiesPurchase = function(itemID, qty) FAKE.confirmed = { itemID = itemID, qty = qty }; FAKE.confirms = (FAKE.confirms or 0) + 1 end,
+    CancelCommoditiesPurchase = function() FAKE.cancels = (FAKE.cancels or 0) + 1 end,
+    GetQuoteDurationRemaining = function() return FAKE.quoteLeft or 30 end,
     GetNumCommoditySearchResults = function(itemID) return #(FAKE.commodityRows[itemID] or {}) end,
     GetCommoditySearchResultInfo = function(itemID, i) return FAKE.commodityRows[itemID][i] end,
 }
@@ -159,6 +163,17 @@ C_AuctionHouse.GetItemSearchResultInfo = function(key, i) return FAKE.listings[i
 C_AuctionHouse.GetItemCommodityStatus = function(loc)
     if loc.item and loc.item.commodity then return Enum.ItemCommodityStatus.Commodity end
     return Enum.ItemCommodityStatus.Item
+end
+-- items of the bags with refused = true cannot be sold; one posting takes the units of every stack of the item
+C_AuctionHouse.IsSellItemValid = function(loc, displayError)
+    assert(displayError == false, "the game would show an error message")
+    return not loc.item.refused
+end
+C_AuctionHouse.GetAvailablePostCount = function(loc)
+    if not loc.item.commodity then return 1 end
+    local n = 0
+    for _, i in ipairs(FAKE.bags or { FAKE.bagItem }) do if i.link == loc.item.link and not i.refused then n = n + i.count end end
+    return n
 end
 C_AuctionHouse.QueryOwnedAuctions = Count("QueryOwnedAuctions", function(sorts) FAKE.calls.ownedSorts = sorts end)
 C_AuctionHouse.GetNumOwnedAuctions = function() return #FAKE.owned end

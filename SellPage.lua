@@ -18,28 +18,14 @@ local function Say(text, kind) ns.Say("sell", text, kind) end
 
 -- ------------------------------------------------------------ items
 
--- The bag items that can be sold: one row per item (its first stack), and total = the units of all its stacks.
-local function SellItems()
-    local seen, out = {}, {}
-    for _, r in ipairs(ns.API.BagItems()) do
-        if r.itemID and not r.bound then
-            local first = seen[r.itemID]
-            if first then
-                first.total = first.total + (r.count or 1)
-            else
-                r.total = r.count or 1
-                seen[r.itemID] = r
-                out[#out + 1] = r
-            end
-        end
-    end
-    return out, seen
-end
+local SellItems = ns.API.SellRows
 
--- The draft of an item. Until the player types a price or the market is read, it follows the last scan.
+-- The draft of an item. Until the player types a price or the market is read, it follows the last scan; until a
+-- quantity is chosen, it follows the bags.
 local function Draft(r)
     local d = ns.GetDraft(r)
     if not d.typed and not d.market then d.price = ns.DefaultDraft(r).price end
+    if not d.chosen then d.qty = ns.DefaultQty(r) end
     return d
 end
 
@@ -146,9 +132,10 @@ local function Post()
     ui.qty.box:ClearFocus()
     local itemID = selected
     ns.PostDraft(d, function(ok, msg)
+        local shown = selected == itemID        -- read first: moving the queue draws the page, which forgets an item gone
         if ok and ns.QueueCurrent() == itemID then
             ns.QueueAdvance()
-            if selected == itemID then FollowQueue() end
+            if shown then FollowQueue() end
         elseif ok and selected == itemID then
             selected, offers = nil, nil
         end
@@ -259,7 +246,7 @@ local function RenderBags(items, listed)
                 for _, e in ipairs(b.frame.edges) do e:SetShown(r.itemID == selected) end
                 V.BorderColor(b.frame, C.accent[1], C.accent[2], C.accent[3], 1)
                 b.tip = { " ", STATES[st][1] .. (price and ("  -  planned price " .. V.Coins(price)) or "  -  no planned price"),
-                          r.total > r.count and ("%d in your bags, posted one stack at a time"):format(r.total) or nil }
+                          r.total > 1 and not r.commodity and ("%d in your bags, posted one at a time"):format(r.total) or nil }
                 b:ClearAllPoints()
                 b:SetPoint("TOPLEFT", ui.grid, "TOPLEFT", 8 + (k - 1) * STEP, y - 1)
                 b:Show()
@@ -307,7 +294,7 @@ local function RenderItem(row)
     -- filled when an item is chosen or its price is read; after that, what the player typed stays
     if filled ~= itemID then
         ui.price:Put(d.price)
-        ui.qty:Set(com and (d.qty or 1) or 1, com and row.count or 1)
+        ui.qty:Set(com and (d.qty or 1) or 1, row.max)
         filled = itemID
     end
     ui.qty:SetEnabled(com)
@@ -323,7 +310,7 @@ local function RenderItem(row)
     ui.under:SetEnabled(low ~= nil)
     ui.match:SetEnabled(low ~= nil)
 
-    local deposit = total and qty <= row.count and ns.API.Deposit(row.bag, row.slot, com, d.hours, qty)
+    local deposit = total and qty <= row.max and ns.API.Deposit(row.bag, row.slot, com, d.hours, qty)
     ui.total:SetText(total and V.Coins(total) or "-")
     ui.deposit:SetText(deposit and V.Coins(deposit) or "-")
     ui.net:SetText(total and V.Coins(ns.NetProceeds(total)) or "-")
@@ -343,7 +330,7 @@ local function RenderItem(row)
     elseif reading == itemID then why = "Reading the current price..."
     elseif row.commodity == nil then why = "The game has not read this item yet."
     elseif not price then why = priceWhy or "Type a price."
-    elseif qty < 1 or qty > row.count then why = ("Between 1 and %d units."):format(row.count)
+    elseif qty < 1 or qty > row.max then why = ("Between 1 and %d units."):format(row.max)
     elseif not ns.Ready() then why = "The auction house is busy for a moment." end
     ui.post.why = why
     ui.post:SetEnabled(why == nil)
@@ -367,9 +354,12 @@ end
 local function Render()
     local items, byID = SellItems()
     local listed = ListedItems()
-    if selected and not byID[selected] then selected, offers = nil, nil end
-    RenderBags(items, listed)
     local row = selected and byID[selected]
+    -- posting all the units empties the bags before the game answers: the item stays on screen until then
+    local w = ns.sell.waiting
+    if not row and w and w.row.itemID == selected then row = w.row end
+    if not row then selected, offers = nil, nil end
+    RenderBags(items, listed)
     ui.listPanel:SetShown(not row)
     ui.itemPanel:SetShown(row ~= nil and row ~= false)
     if row then RenderItem(row) else RenderList(items, listed) end
@@ -439,9 +429,10 @@ local function Build(p)
         local _, byID = SellItems()
         local row = byID[selected]
         if not row then return end
-        ns.GetDraft(row).qty = row.count
+        local d = ns.GetDraft(row)
+        d.qty, d.chosen = row.max, true
         ui.qty.box:ClearFocus()
-        ui.qty:Set(row.count, row.count)
+        ui.qty:Set(row.max, row.max)
         Refresh()
     end)
     ui.max:SetPoint("RIGHT", f, "TOPLEFT", f.right, -74)
@@ -449,8 +440,9 @@ local function Build(p)
         local _, byID = SellItems()
         local row = byID[selected]
         if not row then return end
-        ns.GetDraft(row).qty = v
-        ui.qty:Set(v, row.count)
+        local d = ns.GetDraft(row)
+        d.qty, d.chosen = v, true
+        ui.qty:Set(v, row.max)
         Refresh()
     end)
     ui.qty:SetPoint("RIGHT", ui.max, "LEFT", -5, 0)

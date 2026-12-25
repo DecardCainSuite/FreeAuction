@@ -38,13 +38,18 @@ end
 -- Drafts: the values the window shows for each item of the bags, kept until the window closes.
 ns.drafts = ns.drafts or {}
 
--- Values proposed for an item: one copper under the lowest scanned price, 8 hours, the whole stack.
+-- Values proposed for an item: one copper under the lowest scanned price, 8 hours, all the units of the bags.
+function ns.DefaultQty(row)
+    if not row.commodity then return 1 end
+    local total = row.total or row.count
+    return math.min(total, row.max or total)
+end
 function ns.DefaultDraft(row)
     local lowest = ns.LookupPrice(ns.RealmRecord(), row.itemID, time())
     return {
         itemID = row.itemID,
         price = lowest and ns.Undercut(lowest) or nil,
-        qty = row.commodity and row.count or 1,
+        qty = ns.DefaultQty(row),
         hours = 8,
     }
 end
@@ -95,9 +100,8 @@ function ns.PostDraft(draft, done)
 
     local qty = row.commodity and (draft.qty or 0) or 1
     if qty < 1 then return done(false, "Invalid quantity.") end
-    if qty > row.count then
-        -- a commodity is posted from one stack of the bag: the game cannot post more than that stack
-        return done(false, ("Quantity too large: this slot holds only %d unit(s)."):format(row.count))
+    if qty > row.max then
+        return done(false, ("Quantity too large: %d unit(s) can be posted."):format(row.max))
     end
 
     local ok, err = ns.API.Post(row.bag, row.slot, row.commodity == true, draft.hours, qty, price)
