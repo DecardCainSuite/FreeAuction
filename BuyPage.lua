@@ -172,6 +172,7 @@ end
 local function Buy()
     local o = opened
     if not o then return end
+    if ns.API.Throttled() then Say(ns.API.BUSY, "bad"); return Refresh() end
     if o.row.commodity then
         Say(nil)
         ns.BuyCommodityUnits(o.row.itemID, o.qty, function(ok, msg)

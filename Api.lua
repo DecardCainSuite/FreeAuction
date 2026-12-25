@@ -60,12 +60,30 @@ local function Try(fn, ...)
 end
 API.Try = Try
 
+-- Posting, cancelling and buying are protected: the game takes them only from the click itself, never later from a
+-- timer. A refused call raises no error, so pcall says it worked: the game names the addon in an event instead, sent
+-- during the call. Returns true, or false and the reason.
+local blocked
+local watch = CreateFrame("Frame")
+pcall(watch.RegisterEvent, watch, "ADDON_ACTION_FORBIDDEN")
+pcall(watch.RegisterEvent, watch, "ADDON_ACTION_BLOCKED")
+watch:SetScript("OnEvent", function(_, _, addon) if addon == ADDON then blocked = true end end)
+local function Protected(fn, ...)
+    blocked = false
+    local ok, err = Try(fn, ...)
+    if ok and blocked then return false, "the action was blocked, nothing was sent. Click again." end
+    return ok, err
+end
+
+API.BUSY = "The auction house is busy for a moment, nothing was sent. Click again."
+
 function API.Throttled()
     if not API.Has("IsThrottledMessageSystemReady") then return false end
     return not C_AuctionHouse.IsThrottledMessageSystemReady()
 end
 
--- Waits while the game is busy, then calls again(), which runs the action. After about 10 s it reports
+-- For searches only: a protected action would be blocked here (see Protected).
+-- Waits while the game is busy, then calls again(), which runs the search. After about 10 s it reports
 -- done(false, message) instead. Used instead of refusing at once, which left the player to retry by hand.
 function API.Defer(again, done)
     local tries = 0
@@ -194,11 +212,11 @@ function API.Post(bag, slot, commodity, hours, qty, price)
     local ok, err
     if commodity then
         if not API.Has("PostCommodity") then return false, "PostCommodity is not available on this client." end
-        ok, err = Try(C_AuctionHouse.PostCommodity, loc, duration, qty, price)
+        ok, err = Protected(C_AuctionHouse.PostCommodity, loc, duration, qty, price)
     else
         if not API.Has("PostItem") then return false, "PostItem is not available on this client." end
         -- bid nil, buyout = price: the same shape TSM sends when it posts with a buyout only
-        ok, err = Try(C_AuctionHouse.PostItem, loc, duration, qty, nil, price)
+        ok, err = Protected(C_AuctionHouse.PostItem, loc, duration, qty, nil, price)
     end
     if not ok then return false, "The game refused the posting: " .. tostring(err) end
     return true
@@ -241,7 +259,7 @@ end
 -- The game then sends the item back by mail, never to the bags.
 function API.Cancel(auctionID)
     if not API.Has("CancelAuction") then return false, "CancelAuction is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.CancelAuction, auctionID)
+    local ok, err = Protected(C_AuctionHouse.CancelAuction, auctionID)
     if not ok then return false, "Cancel refused by the game: " .. tostring(err) end
     return true
 end
@@ -342,7 +360,7 @@ end
 -- Buys one single auction (equipment) at its buyout price: the call Auctionator uses (PlaceBid).
 function API.PlaceBid(auctionID, price)
     if not API.Has("PlaceBid") then return false, "PlaceBid is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.PlaceBid, auctionID, price)
+    local ok, err = Protected(C_AuctionHouse.PlaceBid, auctionID, price)
     if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
     return true
 end
@@ -351,7 +369,7 @@ end
 -- and shows nothing: its own dialog is opened by its own Buy page, not by this call. Nothing is bought yet.
 function API.BuyCommodity(itemID, quantity)
     if not API.Has("StartCommoditiesPurchase") then return false, "StartCommoditiesPurchase is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.StartCommoditiesPurchase, itemID, quantity)
+    local ok, err = Protected(C_AuctionHouse.StartCommoditiesPurchase, itemID, quantity)
     if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
     return true
 end
@@ -360,7 +378,7 @@ end
 -- BuyCommodity. The purchase is recorded by the hook in Sales.lua.
 function API.ConfirmCommodity(itemID, quantity)
     if not API.Has("ConfirmCommoditiesPurchase") then return false, "ConfirmCommoditiesPurchase is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.ConfirmCommoditiesPurchase, itemID, quantity)
+    local ok, err = Protected(C_AuctionHouse.ConfirmCommoditiesPurchase, itemID, quantity)
     if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
     return true
 end

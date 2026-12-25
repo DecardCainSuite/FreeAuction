@@ -137,6 +137,23 @@ FAKE.runAllTimers(12)     -- My auctions had no answer for the check: reported
 eq("sell: timeout reported", sold, false)
 truthy("sell: timeout tells to check my auctions", soldMsg:find("My auctions", 1, true) ~= nil)
 
+-- protected calls: never sent later from a timer, and a call the game blocks is said at once
+local posts = FAKE.calls.PostCommodity
+FAKE.ready = false
+sold, soldMsg = nil, nil
+ns.PostDraft({ itemID = 100, hours = 2, qty = 1, price = "2s" }, function(ok, msg) sold, soldMsg = ok, msg end)
+eq("sell: busy, refused at once", sold, false)
+FAKE.ready = nil
+FAKE.runAllTimers(0.5)
+eq("sell: and not sent later", FAKE.calls.PostCommodity, posts)
+local post = C_AuctionHouse.PostCommodity
+C_AuctionHouse.PostCommodity = function() FAKE.fire("ADDON_ACTION_FORBIDDEN", "FreeAuction", "UNKNOWN()") end
+sold, soldMsg = nil, nil
+ns.PostDraft({ itemID = 100, hours = 2, qty = 1, price = "2s" }, function(ok, msg) sold, soldMsg = ok, msg end)
+eq("sell: blocked, said at once", sold, false)
+truthy("sell: and nothing waits", soldMsg:find("blocked", 1, true) ~= nil and ns.sell.waiting == nil)
+C_AuctionHouse.PostCommodity = post
+
 -- an item that left the bag
 FAKE.bagItem = nil
 sold, soldMsg = nil, nil

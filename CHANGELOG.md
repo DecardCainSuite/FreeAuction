@@ -6,3 +6,4 @@
 - **Selling all your units at once**: the quantity, and Max, now count every stack of the item in your bags. 36 leathers in two stacks leave in one posting.
 - **Items that cannot be sold are left out**: what the game refuses, such as junkboxes, no longer appears on the Sell page, in its counts or in the list to post.
 - Posting all the units of an item no longer closes the list to post before the next item.
+- **A posting right after a cancel is no longer lost**: when the auction house was busy, the posting or the cancel was sent later and the game blocked it, which ended in "No answer from the game". You are now told at once to click again.

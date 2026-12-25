@@ -86,7 +86,7 @@ end
 function ns.PostDraft(draft, done)
     done = done or function() end
     if ns.sell.waiting then return done(false, "A posting is already waiting for the game's answer.") end
-    if ns.API.Throttled() then return ns.API.Defer(function() return ns.PostDraft(draft, done) end, done) end
+    if ns.API.Throttled() then return done(false, ns.API.BUSY) end      -- never later: the game would block it
 
     local row = ns.API.FindBagRow(draft.itemID)
     if not row then return done(false, "This item is no longer in the bag, or it cannot be posted.") end
@@ -240,7 +240,7 @@ function ns.CancelOwned(auctionID, done)
     if ns.sell.cancelling then return done(false, "A cancel is already running.") end
     local rec = OwnedRecord(state, auctionID)
     if not rec then return done(false, "Auction not found: refresh My auctions.") end
-    if ns.API.Throttled() then return ns.API.Defer(function() return ns.CancelOwned(auctionID, done) end, done) end
+    if ns.API.Throttled() then return done(false, ns.API.BUSY) end
     local ok, err = ns.API.Cancel(auctionID)
     if not ok then
         Fail("CancelAuction", err)
