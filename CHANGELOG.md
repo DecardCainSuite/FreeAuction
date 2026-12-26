@@ -7,3 +7,4 @@
 - **Items that cannot be sold are left out**: what the game refuses, such as junkboxes, no longer appears on the Sell page, in its counts or in the list to post.
 - Posting all the units of an item no longer closes the list to post before the next item.
 - **A posting right after a cancel is no longer lost**: when the auction house was busy, the posting or the cancel was sent later and the game blocked it, which ended in "No answer from the game". You are now told at once to click again.
+- **Narrower options**: rows, tabs and the side list are tighter, so the options fit in a much smaller Free Hub window.
