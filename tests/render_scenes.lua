@@ -48,6 +48,10 @@ local function Bags(n)
         if i > n then break end
         FAKE.bags[i] = { link = ("|Hitem:%d:0|h[%s]|h"):format(t[1], t[2]), count = t[6], commodity = t[5] }
     end
+    if n >= 14 then         -- a second stack of Wool Cloth, and a box the game refuses to sell
+        FAKE.bags[#FAKE.bags + 1] = { link = FAKE.bags[2].link, count = 9, commodity = true }
+        FAKE.bags[#FAKE.bags + 1] = { link = "|Hitem:16884:0|h[Sturdy Junkbox]|h", count = 2, refused = true }
+    end
     ns.drafts = {}
 end
 C_AuctionHouse.GetItemKeyInfo = function(key)
@@ -114,6 +118,13 @@ SCENES = {
     { "buy-5-commodity", function()
         Browse(function(t) return t[2]:find("Cloth") end); ns.SearchFor("Cloth", function() end); Answer()
         Row(2592); Steps(2592, 1041); FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+    end },
+    { "buy-5b-asking", function() Label("Buy now") end },
+    { "buy-5c-confirm", function() FAKE.quoteLeft = 28; FAKE.fire("COMMODITY_PRICE_UPDATED", 1041, 1041) end },
+    { "buy-5d-price-up", function() FAKE.fire("COMMODITY_PRICE_UPDATED", 1238, 1238) end },
+    { "buy-5e-bought", function()
+        FAKE.clock = 5; Label("Confirm purchase"); FAKE.fire("COMMODITY_PURCHASE_SUCCEEDED")
+        FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
     end },
     { "buy-6-equipment", function()
         Browse(function(t) return t[2]:find("Girdle") end); ns.SearchFor("Girdle", function() end); Label("Results"); Answer()

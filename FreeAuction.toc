@@ -3,7 +3,7 @@
 ## Notes: Auction house: shopping lists with filters, guided posting, undercut check, sales history per character and scanned prices in tooltips. /fah
 ## Category: Auction
 ## Author: DecardCain
-## Version: 0.2.0
+## Version: 0.2.1
 ## X-Curse-Project-ID: 1895990
 ## IconTexture: Interface\AddOns\FreeAuction\Media\icon
 ## OptionalDeps: FreeHub, LibSharedMedia-3.0, SharedMediaAdditionalFonts

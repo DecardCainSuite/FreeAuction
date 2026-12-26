@@ -1,7 +1,7 @@
 -- Free Auction - shopping: searches and shopping lists (v0.2).
 -- A search is one browse query with the text (the same call the scan uses). It is refused while a scan
--- runs, because both read the same answer. Buying a commodity opens the game's own confirmation; the
--- player clicks it there. Equipment: the single auctions are listed, one is picked and confirmed in
+-- runs, because both read the same answer. Buying a commodity takes two clicks: the first asks the game for
+-- its final price, the second accepts that price (the Buy page shows it). Equipment: the single auctions are listed, one is picked and confirmed in
 -- the window, and the price is read again before the purchase.
 
 local ADDON, ns = ...
@@ -115,20 +115,129 @@ function ns.ShopRows()
     return out, waiting
 end
 
--- Buys units of a commodity: opens the game's confirmation. Returns true, or false and the reason.
-function ns.BuyCommodityUnits(itemID, qty, done)
+-- ------------------------------------------------------------ commodities: price, then confirmation
+
+-- ns.shop.purchase = { itemID, qty, listed, state, unit, total, at, left, done }. One at a time. state:
+--   "quote"   the game was asked for its final price
+--   "ready"   the price is there and waits for the player (unit, total; at: when it came; left: seconds left)
+--   "buying"  the player confirmed: the game was told to buy
+--   "left"    given up before the price came: its answer is still awaited, so that it is not taken for the next one
+local ANSWER = 10       -- seconds given to the game to answer
+local SETTLE = 0.5      -- a click this soon after a price was aimed at something else (a double click on Buy now)
+
+local function Changed() if ns.OnChanged then ns.OnChanged() end end
+local function Log(text) ns.LogAction(ns.Store(), text, time()) end
+
+-- The purchase p is over: done(ok, message) once.
+local function Over(p, ok, msg)
+    if ns.shop.purchase ~= p then return end
+    ns.shop.purchase = nil
+    if p.state ~= "left" then
+        Log(("commodity purchase, item %d x%d: %s"):format(p.itemID, p.qty, msg))
+        p.done(ok, msg)
+    end
+    Changed()
+end
+
+-- Ends p with a message when the game stays silent in its present state.
+local function Await(p, msg)
+    local token = {}
+    p.token = token
+    C_Timer.After(ANSWER, function()
+        if p.token ~= token or ns.shop.purchase ~= p then return end
+        if p.state == "quote" then ns.API.CancelCommodity() end
+        Over(p, false, msg)
+    end)
+end
+
+-- Once a second while a price waits for the player: the time left, and the end of the offer.
+local function Countdown(p)
+    if ns.shop.purchase ~= p or p.state ~= "ready" then return end
+    p.left = ns.API.QuoteLeft()
+    if p.left and p.left <= 0 then
+        ns.API.CancelCommodity()
+        return Over(p, false, "The price expired, nothing was bought. Click Buy now for a new one.")
+    end
+    C_Timer.After(1, function() Countdown(p) end)
+    Changed()
+end
+
+-- First click: asks the final price of qty units. listed: the total on screen, to show a difference.
+-- done(ok, message) is called once, when the purchase is made, refused or expired.
+function ns.BuyCommodityUnits(itemID, qty, done, listed)
     done = done or function() end
     qty = tonumber(qty)
     if not qty or qty < 1 or qty ~= math.floor(qty) then return done(false, "Invalid quantity.") end
+    if ns.shop.purchase then return done(false, "The game is still answering the last purchase.") end
+    local p = { itemID = itemID, qty = qty, listed = listed, state = "quote", done = done }
+    ns.shop.purchase = p
     local ok, err = ns.API.BuyCommodity(itemID, qty)
     if not ok then
         ns.Print(err)
-        ns.LogAction(ns.Store(), "purchase refused: " .. err, time())
-        return done(false, err)
+        return Over(p, false, err)
     end
-    ns.LogAction(ns.Store(), ("commodity purchase requested: %d of item %d"):format(qty, itemID), time())
-    done(true, "Confirm the purchase in the game window.")
+    Log(("commodity price requested: %d of item %d"):format(qty, itemID))
+    Await(p, "The game gave no price, nothing was bought. Try again.")
 end
+
+-- Second click: buys at the price on screen. Must be called from the click itself.
+function ns.ConfirmPurchase()
+    local p = ns.shop.purchase
+    if not p or p.state ~= "ready" or GetTime() - p.at < SETTLE then return end
+    if GetMoney() < p.total then return end          -- the button says why
+    local left = ns.API.QuoteLeft()
+    if left and left <= 0 then return Countdown(p) end
+    p.state = "buying"
+    local ok, err = ns.API.ConfirmCommodity(p.itemID, p.qty)
+    if not ok then
+        ns.API.CancelCommodity()
+        ns.Print(err)
+        return Over(p, false, err)
+    end
+    Await(p, "No answer from the game. Check your gold and your mailbox before buying again.")
+    Changed()
+end
+
+-- The player gives up, or leaves the item. A purchase already confirmed goes on. Returns true if one was given up.
+function ns.DropPurchase()
+    local p = ns.shop.purchase
+    if not p or p.state == "buying" or p.state == "left" then return false end
+    ns.API.CancelCommodity()
+    Log(("commodity purchase cancelled: %d of item %d"):format(p.qty, p.itemID))
+    if p.state == "quote" then p.state = "left" else ns.shop.purchase = nil end
+    return true
+end
+
+local PURCHASE = {
+    COMMODITY_PRICE_UPDATED = function(p, unit, total)
+        if p.state == "left" then return Over(p) end
+        if p.state == "buying" then return end
+        unit, total = tonumber(unit), tonumber(total)
+        if not total or total <= 0 then
+            ns.API.CancelCommodity()
+            return Over(p, false, "The game gave no price, nothing was bought. Try again.")
+        end
+        local first = p.state == "quote"
+        p.state, p.unit, p.total, p.at = "ready", unit, total, GetTime()
+        if first then Countdown(p) else Changed() end
+    end,
+    COMMODITY_PRICE_UNAVAILABLE = function(p)
+        if p.state ~= "left" then ns.API.CancelCommodity() end
+        Over(p, false, "These units are no longer available, nothing was bought.")
+    end,
+    COMMODITY_PURCHASE_SUCCEEDED = function(p)
+        if p.state ~= "buying" then return end
+        Over(p, true, ("Bought %d for %s. The items are in your mailbox."):format(p.qty, ns.Money(p.total)))
+    end,
+    COMMODITY_PURCHASE_FAILED = function(p)
+        if p.state ~= "buying" then return end
+        Over(p, false, "The game refused the purchase: the offers changed. Nothing was bought.")
+    end,
+    AUCTION_HOUSE_CLOSED = function(p)
+        ns.DropPurchase()
+        if p.state == "left" then ns.shop.purchase = nil end
+    end,
+}
 
 -- ------------------------------------------------------------ equipment: single auctions
 
@@ -265,6 +374,11 @@ local function PageRead(s)
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
+    if PURCHASE[event] then
+        local p = ns.shop.purchase
+        if p then PURCHASE[event](p, ...) end
+        return
+    end
     if event == "ITEM_SEARCH_RESULTS_UPDATED" or event == "COMMODITY_SEARCH_RESULTS_UPDATED" then
         local s = ns.shop.listing
         local key = ...
@@ -300,3 +414,4 @@ pcall(frame.RegisterEvent, frame, "AUCTION_HOUSE_BROWSE_RESULTS_ADDED")
 pcall(frame.RegisterEvent, frame, "AUCTION_HOUSE_BROWSE_FAILURE")
 pcall(frame.RegisterEvent, frame, "ITEM_SEARCH_RESULTS_UPDATED")
 pcall(frame.RegisterEvent, frame, "COMMODITY_SEARCH_RESULTS_UPDATED")
+for event in pairs(PURCHASE) do pcall(frame.RegisterEvent, frame, event) end

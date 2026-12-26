@@ -29,7 +29,6 @@ tremove = table.remove
 wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
 unpack = unpack or table.unpack
 floor = math.floor
-GetTime = function() return 0 end
 GetLocale = function() return "enUS" end
 GetBuildInfo = function() return "1.60.1", "1601", "date", 16001 end
 WOW_PROJECT_ID = 2

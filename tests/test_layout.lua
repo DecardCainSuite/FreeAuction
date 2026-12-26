@@ -165,6 +165,46 @@ Press(sell, "Skip")
 eq("the queue is over", ns.QueueCurrent(), nil)
 truthy("back to the list after the queue", Button(sell, "Post the list") ~= nil)
 
+-- several stacks of a commodity leave in one posting; what the game refuses to sell is nowhere
+FAKE.bags = { { link = "|Hitem:2589:0|h[Linen Cloth]|h", count = 20, commodity = true }, { link = "|Hitem:16884:0|h[Sturdy Junkbox]|h", count = 2, refused = true },
+              { link = "|Hitem:2589:0|h[Linen Cloth]|h", count = 16, commodity = true }, { link = "|Hitem:777:0|h[Old Sword]|h", count = 1 } }
+ns.drafts = {}
+ns.RefreshPage()
+truthy("a refused item is not in the bags", Cell(sell, 16884) == nil)
+truthy("nor in the list", not HasText(sell, "Sturdy Junkbox"))
+truthy("nor in the counts", HasText(sell, "2 items") and Button(sell, "Post the list (2)") ~= nil)
+Press(sell, "Post the list")
+eq("the list starts with the cloth", ns.QueueCurrent(), 2589)
+eq("and has two items", select(3, ns.QueueCurrent()), 2)
+FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)      -- ends the reading left by the queue above
+FAKE.runAllTimers(0.2)
+FAKE.ahList = { { itemKey = { itemID = 2589 }, minPrice = 1100, totalQuantity = 30 } }
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+eq("all the units proposed", qty:GetText(), "36")
+Type(qty, "37")
+eq("not more than the bags", Button(sell, "Post").enabled, false)
+Type(qty, "5")
+Press(sell, "Max")
+eq("Max takes every stack", qty:GetText(), "36")
+truthy("deposit for all the units", DepositShown(7 * 36))
+FAKE.calls.postedCommodity = nil
+local posts = FAKE.calls.PostCommodity
+Press(sell, "Post")
+eq("one posting", FAKE.calls.PostCommodity, posts + 1)
+eq("of 36", FAKE.calls.postedCommodity.qty, 36)
+table.remove(FAKE.bags, 3); table.remove(FAKE.bags, 1)      -- the bags empty before the game confirms
+FAKE.fire("BAG_UPDATE_DELAYED")
+truthy("the item stays until the answer", HasText(sell, "Item 1 of 2"))
+FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 5002)
+truthy("then the list goes on", HasText(sell, "Item 2 of 2"))
+FAKE.fire("OWNED_AUCTIONS_UPDATED")                         -- my auctions, read after a posting
+FAKE.runAllTimers(0.2)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+Press(sell, "Stop")
+NoError("posting several stacks")
+FAKE.bags = nil
+
 -- ------------------------------------------------------------ buy
 ns.shop.searching, ns.shop.listing = nil, nil
 ns.Shop().lists, ns.Shop().recent = {}, {}
@@ -259,7 +299,7 @@ Press(buy, "Results")
 PressTip(buy, "Clear the filters")
 NoError("filters")
 
--- a commodity: quantity, then the game's own confirmation
+-- a commodity: quantity, the final price of the game, then a second click that buys
 local function Open(id)
     ClickRow(buy, function(d) return d.itemID == id end)
 end
@@ -272,7 +312,91 @@ Open(2589)
 eq("Buy now waits for the offers", Button(buy, "Buy now").enabled, false)
 FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 Press(buy, "Buy now")
-truthy("commodity purchase requested", HasText(panel, "Confirm the purchase in the game window."))
+local function Tick(s) FAKE.clock = (FAKE.clock or 0) + s end
+local function Enabled(label) local b = Button(buy, label); return b and b.enabled end
+eq("price asked for the quantity", FAKE.commodityStarted.itemID, 2589)
+eq("confirmation waits for the price", Enabled("Confirm purchase"), false)
+eq("nor can it be cancelled yet", Enabled("Cancel"), false)
+Press(buy, "Confirm purchase")
+eq("nothing bought without a price", FAKE.confirms or 0, 0)
+truthy("the form is replaced", Button(buy, "Buy now") == nil)
+FAKE.fire("COMMODITY_PRICE_UPDATED", 60, 60)
+truthy("a higher price is said", HasText(buy, "The price went up by"))
+Press(buy, "Confirm purchase")
+eq("a click at the instant of the price buys nothing", FAKE.confirms or 0, 0)
+Tick(1)
+FAKE.money = 59
+ns.RefreshPage()
+eq("not enough gold", Enabled("Confirm purchase"), false)
+ns.ConfirmPurchase()
+eq("not enough gold: nothing sent", FAKE.confirms or 0, 0)
+FAKE.money = nil
+ns.RefreshPage()
+local before = #(ns.CharState().purchases or {})
+Press(buy, "Confirm purchase")
+eq("bought once", FAKE.confirms, 1)
+eq("same item", FAKE.confirmed.itemID, 2589)
+eq("same quantity", FAKE.confirmed.qty, FAKE.commodityStarted.qty)
+Press(buy, "Confirm purchase")
+eq("a second click does not buy again", FAKE.confirms, 1)
+FAKE.fire("COMMODITY_PURCHASE_SUCCEEDED")
+truthy("success said", HasText(panel, "Bought 1 for"))
+eq("purchase recorded", #ns.CharState().purchases, before + 1)
+eq("at the confirmed total, not the one of the list", ns.CharState().purchases[before + 1].total, 60)
+local function Offers() FAKE.runAllTimers(0.2); FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589) end
+Offers()
+truthy("the message stays once the offers are read again", HasText(panel, "Bought 1 for"))
+
+-- cancelled, expired, unavailable, refused, silent: nothing is bought and the form comes back
+local function Quote() Press(buy, "Buy now"); FAKE.fire("COMMODITY_PRICE_UPDATED", 50, 50); Tick(1) end
+Quote()
+local cancels = FAKE.cancels or 0
+Press(buy, "Cancel")
+eq("the game is told", FAKE.cancels, cancels + 1)
+truthy("cancel said", HasText(panel, "Purchase cancelled"))
+eq("free to buy again", Enabled("Buy now"), true)
+Quote()
+FAKE.quoteLeft = 0
+FAKE.runAllTimers(1)
+FAKE.quoteLeft = nil
+truthy("expiry said", HasText(panel, "The price expired"))
+Offers()
+Press(buy, "Buy now")
+FAKE.fire("COMMODITY_PRICE_UNAVAILABLE")
+truthy("unavailable said", HasText(panel, "no longer available"))
+Offers()
+Quote()
+Press(buy, "Confirm purchase")
+eq("confirmed", FAKE.confirms, 2)
+FAKE.fire("COMMODITY_PURCHASE_FAILED")
+truthy("refusal said", HasText(panel, "The game refused the purchase"))
+eq("a refused purchase is not recorded", #ns.CharState().purchases, before + 1)
+Offers()
+Press(buy, "Buy now")
+FAKE.runAllTimers(10)
+truthy("silence said", HasText(panel, "The game gave no price"))
+Press(buy, "Results")                    -- the fake clock also ended the reading of the offers: open it again
+Open(2589)
+Offers()
+
+-- leaving before the price: its late answer is not taken for the next purchase
+Press(buy, "Buy now")
+Press(buy, "Results")
+Open(2589)
+Offers()
+eq("no new purchase before the old answer", Enabled("Buy now"), false)
+FAKE.fire("COMMODITY_PRICE_UPDATED", 1, 1)
+eq("then free again", Enabled("Buy now"), true)
+truthy("and no confirmation shown", Button(buy, "Confirm purchase") == nil)
+-- another tab of the auction house: the price is given up
+Quote()
+cancels = FAKE.cancels
+panel:Hide()
+eq("leaving the tab cancels", FAKE.cancels, cancels + 1)
+eq("nothing left waiting", ns.shop.purchase, nil)
+ns.AHSelect("buy")
+eq("never bought by itself", FAKE.confirms, 2)
+ns.CharState().purchases = {}            -- the Sales page is checked empty further down
 NoError("buying a commodity")
 
 -- equipment: a changed price is refused, the price on screen is sent

@@ -1,8 +1,8 @@
 -- Free Auction - sales and purchases history. A posting is linked to its auction id when the game
 -- announces it; a sold notification for that id becomes a sale (item, quantity, price, time).
 -- Bids and buyouts placed on auctions are remembered; the game's purchase or won notification for
--- the same auction id becomes a purchase or a won bid. Commodity purchases are read from the listing
--- when the player confirms them. Nothing is bought or changed: the addon only records what the game shows.
+-- the same auction id becomes a purchase or a won bid. A commodity purchase takes the total confirmed on the Buy
+-- page; one made elsewhere (the game's page, another addon) is read from the listing when it is confirmed. Nothing is bought or changed: the addon only records what the game shows.
 
 local ADDON, ns = ...
 
@@ -62,6 +62,8 @@ local function OnConfirmCommodity(itemID, quantity)
             if info then rows[#rows + 1] = info end
         end
         local total, bought = ns.CommodityCost(rows, quantity)
+        local p = ns.shop and ns.shop.purchase
+        if p and p.state == "buying" and p.itemID == itemID and p.qty == quantity then total, bought = p.total, quantity end
         pendingCommodity = { itemID = itemID, name = ItemName(itemID), quantity = quantity,
                              total = total, partial = bought < (tonumber(quantity) or 0), time = time() }
     end)

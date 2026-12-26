@@ -16,6 +16,8 @@ API.CALLS = {
     { "HasFullBrowseResults",         "Scan (FreeAuction)" },
     { "IsThrottledMessageSystemReady","Throttle, all actions (FreeAuction, Auctionator, TSM)" },
     { "GetItemKeyInfo",               "Commodity test (FreeAuction, Auctionator)" },
+    { "IsSellItemValid",              "Bags: can this item be sold here (TSM IsSellable, the game's Sell page)" },
+    { "GetAvailablePostCount",        "Units one posting can take, all stacks (the game's Sell page)" },
     { "GetItemCommodityStatus",       "Post: item or commodity (TSM AuctionHouseWrapper.PostAuction)" },
     { "PostItem",                     "Post an item (TSM PostItem:Start)" },
     { "PostCommodity",                "Post a commodity (TSM PostCommodity:Start)" },
@@ -27,7 +29,9 @@ API.CALLS = {
     { "CancelAuction",                "Cancel (TSM, Auctionator: protected call)" },
     { "StartCommoditiesPurchase",     "Commodity purchase (TSM, Auctionator)" },
     { "PlaceBid",                     "Bid or buyout (TSM, FreeAuction hook)" },
-    { "ConfirmCommoditiesPurchase",   "Commodity purchase, confirmed by the game (FreeAuction hook)" },
+    { "ConfirmCommoditiesPurchase",   "Commodity purchase, at the price confirmed by the player (TSM, the game's own dialog)" },
+    { "CancelCommoditiesPurchase",    "Commodity purchase given up (the game's own dialog)" },
+    { "GetQuoteDurationRemaining",    "Commodity purchase, time left on the price (TSM, the game's own dialog)" },
     { "GetAuctionInfoByID",           "Bid or buyout, read before it is placed (FreeAuction)" },
     { "GetNumCommoditySearchResults", "Commodity cost (FreeAuction)" },
     { "GetCommoditySearchResultInfo", "Commodity cost (FreeAuction)" },
@@ -56,12 +60,30 @@ local function Try(fn, ...)
 end
 API.Try = Try
 
+-- Posting, cancelling and buying are protected: the game takes them only from the click itself, never later from a
+-- timer. A refused call raises no error, so pcall says it worked: the game names the addon in an event instead, sent
+-- during the call. Returns true, or false and the reason.
+local blocked
+local watch = CreateFrame("Frame")
+pcall(watch.RegisterEvent, watch, "ADDON_ACTION_FORBIDDEN")
+pcall(watch.RegisterEvent, watch, "ADDON_ACTION_BLOCKED")
+watch:SetScript("OnEvent", function(_, _, addon) if addon == ADDON then blocked = true end end)
+local function Protected(fn, ...)
+    blocked = false
+    local ok, err = Try(fn, ...)
+    if ok and blocked then return false, "the action was blocked, nothing was sent. Click again." end
+    return ok, err
+end
+
+API.BUSY = "The auction house is busy for a moment, nothing was sent. Click again."
+
 function API.Throttled()
     if not API.Has("IsThrottledMessageSystemReady") then return false end
     return not C_AuctionHouse.IsThrottledMessageSystemReady()
 end
 
--- Waits while the game is busy, then calls again(), which runs the action. After about 10 s it reports
+-- For searches only: a protected action would be blocked here (see Protected).
+-- Waits while the game is busy, then calls again(), which runs the search. After about 10 s it reports
 -- done(false, message) instead. Used instead of refusing at once, which left the player to retry by hand.
 function API.Defer(again, done)
     local tries = 0
@@ -84,8 +106,9 @@ local function NameFromLink(link)
     return link:match("%[(.-)%]")
 end
 
--- Items of the bags that can be posted: the ones the game does not bind to the character.
--- Each row: { bag, slot, itemID, name, link, count, commodity (true, false or nil when unknown) }
+-- Every item of the bags, one row per slot.
+-- Each row: { bag, slot, itemID, name, link, count, bound, commodity (true, false or nil when unknown),
+--   refused (the game says it cannot be sold: a junkbox, a damaged weapon...), postable (units one posting can take) }
 function API.BagItems()
     local out = {}
     if not C_Container or not C_Container.GetContainerNumSlots then return out end
@@ -102,6 +125,15 @@ function API.BagItems()
                 if not row.bound and API.Has("GetItemCommodityStatus") and ItemLocation then
                     local ok, loc = pcall(ItemLocation.CreateFromBagAndSlot, ItemLocation, bag, slot)
                     if ok and loc and loc:IsValid() then
+                        if API.Has("IsSellItemValid") then
+                            -- false: no error message on screen, it is only a question
+                            local asked, valid = Try(C_AuctionHouse.IsSellItemValid, loc, false)
+                            row.refused = asked and valid == false
+                        end
+                        if not row.refused and API.Has("GetAvailablePostCount") then
+                            local asked, n = Try(C_AuctionHouse.GetAvailablePostCount, loc)
+                            row.postable = asked and tonumber(n) or nil
+                        end
                         local ok2, status = Try(C_AuctionHouse.GetItemCommodityStatus, loc)
                         if ok2 and Enum and Enum.ItemCommodityStatus then
                             if status == Enum.ItemCommodityStatus.Commodity then row.commodity = true
@@ -116,12 +148,33 @@ function API.BagItems()
     return out
 end
 
--- The bag row for an item, read again just before posting (the bags may have changed).
-function API.FindBagRow(itemID)
+-- The items that can be sold, one row per item (its first stack), and the same rows by item id. Added to each row:
+-- total, the units of all its stacks, and max, the most one posting can take. The game takes a commodity from all
+-- the stacks in one posting; other items are posted one at a time.
+function API.SellRows()
+    local out, byID = {}, {}
     for _, row in ipairs(API.BagItems()) do
-        if row.itemID == itemID and not row.bound then return row end
+        if row.itemID and not row.bound and not row.refused then
+            local first = byID[row.itemID]
+            if first then
+                first.total = first.total + row.count
+            else
+                row.total = row.count
+                byID[row.itemID] = row
+                out[#out + 1] = row
+            end
+        end
     end
-    return nil
+    for _, row in ipairs(out) do
+        row.max = row.commodity and ((row.postable or 0) > 0 and row.postable or row.total) or 1
+    end
+    return out, byID
+end
+
+-- The row of an item, read again just before posting (the bags may have changed).
+function API.FindBagRow(itemID)
+    local _, byID = API.SellRows()
+    return byID[itemID]
 end
 
 -- ------------------------------------------------------------ posting
@@ -159,11 +212,11 @@ function API.Post(bag, slot, commodity, hours, qty, price)
     local ok, err
     if commodity then
         if not API.Has("PostCommodity") then return false, "PostCommodity is not available on this client." end
-        ok, err = Try(C_AuctionHouse.PostCommodity, loc, duration, qty, price)
+        ok, err = Protected(C_AuctionHouse.PostCommodity, loc, duration, qty, price)
     else
         if not API.Has("PostItem") then return false, "PostItem is not available on this client." end
         -- bid nil, buyout = price: the same shape TSM sends when it posts with a buyout only
-        ok, err = Try(C_AuctionHouse.PostItem, loc, duration, qty, nil, price)
+        ok, err = Protected(C_AuctionHouse.PostItem, loc, duration, qty, nil, price)
     end
     if not ok then return false, "The game refused the posting: " .. tostring(err) end
     return true
@@ -206,7 +259,7 @@ end
 -- The game then sends the item back by mail, never to the bags.
 function API.Cancel(auctionID)
     if not API.Has("CancelAuction") then return false, "CancelAuction is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.CancelAuction, auctionID)
+    local ok, err = Protected(C_AuctionHouse.CancelAuction, auctionID)
     if not ok then return false, "Cancel refused by the game: " .. tostring(err) end
     return true
 end
@@ -307,18 +360,38 @@ end
 -- Buys one single auction (equipment) at its buyout price: the call Auctionator uses (PlaceBid).
 function API.PlaceBid(auctionID, price)
     if not API.Has("PlaceBid") then return false, "PlaceBid is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.PlaceBid, auctionID, price)
+    local ok, err = Protected(C_AuctionHouse.PlaceBid, auctionID, price)
     if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
     return true
 end
 
--- Buys commodity units: the game then shows its own confirmation, which the player clicks.
--- The purchase is recorded by the existing hook on ConfirmCommoditiesPurchase.
+-- Asks the price of commodity units. The game answers with COMMODITY_PRICE_UPDATED or COMMODITY_PRICE_UNAVAILABLE
+-- and shows nothing: its own dialog is opened by its own Buy page, not by this call. Nothing is bought yet.
 function API.BuyCommodity(itemID, quantity)
     if not API.Has("StartCommoditiesPurchase") then return false, "StartCommoditiesPurchase is not available on this client." end
-    local ok, err = Try(C_AuctionHouse.StartCommoditiesPurchase, itemID, quantity)
+    local ok, err = Protected(C_AuctionHouse.StartCommoditiesPurchase, itemID, quantity)
     if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
     return true
+end
+
+-- Buys the units at the price the game has just given: this call spends the gold. Same item and quantity as in
+-- BuyCommodity. The purchase is recorded by the hook in Sales.lua.
+function API.ConfirmCommodity(itemID, quantity)
+    if not API.Has("ConfirmCommoditiesPurchase") then return false, "ConfirmCommoditiesPurchase is not available on this client." end
+    local ok, err = Protected(C_AuctionHouse.ConfirmCommoditiesPurchase, itemID, quantity)
+    if not ok then return false, "Purchase refused by the game: " .. tostring(err) end
+    return true
+end
+
+function API.CancelCommodity()
+    if API.Has("CancelCommoditiesPurchase") then Try(C_AuctionHouse.CancelCommoditiesPurchase) end
+end
+
+-- Seconds left on the price given by the game (0: expired), or nil when the client does not say.
+function API.QuoteLeft()
+    if not API.Has("GetQuoteDurationRemaining") then return nil end
+    local ok, left = Try(C_AuctionHouse.GetQuoteDurationRemaining)
+    return ok and tonumber(left) or nil
 end
 
 -- ------------------------------------------------------------ diagnostic
@@ -330,10 +403,13 @@ function API.Diagnose(db, say)
     say("calls missing from the client: " .. (#missing == 0 and "none" or table.concat(missing, ", ")))
     say("auction house open: " .. tostring(ns.ahOpen and true or false))
     say("game queue ready: " .. tostring(not API.Throttled()))
-    local bags = API.BagItems()
+    local bags, refused = {}, 0
+    for _, r in ipairs(API.BagItems()) do
+        if r.refused then refused = refused + 1 elseif not r.bound then bags[#bags + 1] = r end
+    end
     local com, eq = 0, 0
     for _, r in ipairs(bags) do if r.commodity then com = com + 1 elseif r.commodity == false then eq = eq + 1 end end
-    say(("bags: %d postable items (%d commodities, %d equipment, %d unknown status)"):format(#bags, com, eq, #bags - com - eq))
+    say(("bags: %d postable items (%d commodities, %d equipment, %d unknown status), %d refused by the game"):format(#bags, com, eq, #bags - com - eq, refused))
     local state = ns.CharState()
     say(("tracked auctions: %d · sales: %d"):format(#(state.owned or {}), #(state.sales or {})))
     say("last actions:")

@@ -1,5 +1,6 @@
 -- Free Auction - the Buy page. Left: the shopping lists and the recent searches. Right: the search bar, then
--- the results; an item opened shows its offers, the quantity, the exact cost and Buy now.
+-- the results; an item opened shows its offers, the quantity, the exact cost and Buy now. For a commodity,
+-- the final price of the game then takes the place of the form, with Confirm and Cancel.
 -- Every search and purchase starts from a click (Shopping.lua sends them).
 
 local ADDON, ns = ...
@@ -53,6 +54,7 @@ local function TermOnScreen()
 end
 
 local function Search(term)
+    ns.DropPurchase()
     opened, deleting = nil, nil
     Say(nil)
     ns.SearchFor(term, Answer)
@@ -72,6 +74,7 @@ end
 local function Words(term) return ns.TermLabel(term, ns.RarityName) end
 
 local function SearchList(l)
+    ns.DropPurchase()
     opened, deleting, filtering = nil, nil, nil
     Say(nil)
     ns.SearchTerms(l.name, l.terms, Answer)
@@ -124,24 +127,31 @@ local function SaveTerm()
     Refresh()
 end
 
+-- Reads the offers of the item opened. again: after a purchase, whose message stays on screen.
+local function ReadOffers(o, again)
+    local function Wanted() return opened == o end      -- false once another item is opened
+    ns.WhenFree(function() ns.ListingsFor(o.row.key, function(ok, rows)
+        if not Wanted() then return end
+        if ok then o.offers = rows else o.offers = {}; if not again then Say(rows, "bad") end end
+        Refresh()
+    end, o.row.commodity) end, Wanted)
+end
+
 local function OpenRow(r)
     ns.CompleteRow(r)
     if r.commodity == nil then
         Say("The game is still reading this item. Try again in a moment.", "bad")
         return Refresh()
     end
+    ns.DropPurchase()
     opened = { row = r, qty = r.commodity and r.filter and r.filter.quantity or 1 }
     Say(nil)
-    local function Wanted() return opened ~= nil and opened.row == r end      -- false once another item is opened
-    ns.WhenFree(function() ns.ListingsFor(r.key, function(ok, rows)
-        if not Wanted() then return end
-        if ok then opened.offers = rows else opened.offers = {}; Say(rows, "bad") end
-        Refresh()
-    end, r.commodity) end, Wanted)
+    ReadOffers(opened)
     Refresh()
 end
 
 local function Close()
+    ns.DropPurchase()
     opened = nil
     Say(nil)
     Refresh()
@@ -162,8 +172,17 @@ end
 local function Buy()
     local o = opened
     if not o then return end
+    if ns.API.Throttled() then Say(ns.API.BUSY, "bad"); return Refresh() end
     if o.row.commodity then
-        ns.BuyCommodityUnits(o.row.itemID, o.qty, function(ok, msg) Say(msg, ok and "good" or "bad"); Refresh() end)
+        Say(nil)
+        ns.BuyCommodityUnits(o.row.itemID, o.qty, function(ok, msg)
+            Say(msg, ok and "good" or "bad")
+            if opened == o then          -- bought or not, the offers on screen are out of date
+                o.offers = nil
+                ReadOffers(o, true)
+            end
+        end, (CommodityTotal(o)))
+        Refresh()
     elseif o.pick then
         local pick = o.pick
         o.pick = nil
@@ -173,6 +192,17 @@ local function Buy()
             Refresh()
         end)
     end
+end
+
+local function CancelPurchase()
+    if ns.DropPurchase() then Say("Purchase cancelled, nothing was bought.") end
+    Refresh()
+end
+
+-- The purchase that waits on the item on screen, or nil.
+local function Pending()
+    local p = ns.shop.purchase
+    return p and p.state ~= "left" and opened and opened.row.itemID == p.itemID and p or nil
 end
 
 -- ------------------------------------------------------------ drawing: the left column
@@ -289,6 +319,35 @@ local function RenderResults()
             shop.capped and " (first pages only)" or "", words ~= "" and ", " .. words or "") or "")
 end
 
+-- The final price of the game, in the place of the form.
+local function RenderConfirm(p)
+    local c = ui.confirm
+    local _, quality, name = V.ItemInfo(p.itemID)
+    c.icon:SetItem(p.itemID)
+    c.name:SetText(name or opened.row.name)
+    V.Ink(c.name, V.QualityColor(quality))
+    c.qty:SetText(V.Group(p.qty))
+    c.unit:SetText(p.total and V.Coins(p.unit or math.floor(p.total / p.qty + 0.5)) or "...")
+    c.listed:SetText(p.listed and V.Coins(p.listed) or "-")
+    c.total:SetText(p.total and V.Coins(p.total, 13) or "...")
+
+    local more = p.total and p.listed and p.total - p.listed or 0
+    local short = p.total and GetMoney() < p.total
+    local note, color = "Asking the game for its final price...", C.muted
+    if p.state == "buying" then note = "Buying..."
+    elseif short then note, color = "You do not have enough gold.", C.bad
+    elseif p.state == "ready" then
+        note = p.left and ("Price held for %d s."):format(math.ceil(p.left)) or "Nothing is bought before you confirm."
+        if more > 0 then note, color = "The price went up by " .. V.Coins(more) .. ". " .. note, C.bad end
+    end
+    c.note:SetText(note)
+    V.Ink(c.note, color)
+    c.buy.why = note
+    c.buy:SetEnabled(p.state == "ready" and not short)
+    c.cancel.why = note
+    c.cancel:SetEnabled(p.state == "ready")
+end
+
 local function RenderOffers()
     local o = opened
     local r, com = o.row, o.row.commodity
@@ -315,6 +374,11 @@ local function RenderOffers()
         or { "No offer right now", "They may just have been sold. Go back and search again.", "tag" })
 
     local low, age = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
+    local p = Pending()
+    ui.form:SetShown(p == nil)
+    ui.confirm:SetShown(p ~= nil)
+    if p then return RenderConfirm(p) end
+
     ui.lastScan:SetText(low and V.Coins(low) or "No scan")
     V.Ink(ui.lastScan, low and C.text or C.muted)
     ui.lastAge:SetText(low and ns.FormatAge(age) or "")
@@ -334,6 +398,7 @@ local function RenderOffers()
 
     local why
     if not o.offers then why = "Reading the offers..."
+    elseif com and ns.shop.purchase then why = "The game is still answering the last purchase."
     elseif not ns.Ready() then why = "The auction house is busy for a moment."
     elseif com and stock == 0 then why = "No offer to buy."
     elseif com and (o.qty < 1 or o.qty > stock) then why = ("Between 1 and %s units."):format(V.Group(stock))
@@ -341,7 +406,7 @@ local function RenderOffers()
     elseif not com and not o.pick then why = "Choose an offer in the list." end
     ui.buy.why = why
     ui.buy:SetEnabled(why == nil)
-    ui.note:SetText(why or (com and "The game asks you to confirm the final price." or "The price is checked again before buying."))
+    ui.note:SetText(why or (com and "You confirm the final price in the next step." or "The price is checked again before buying."))
 end
 
 local function Render()
@@ -453,6 +518,7 @@ local function Build(p)
     V.Back(off, "Results", Close)
 
     local form = V.Form(off.body, 236)
+    ui.form = form
     ui.icon, ui.name1 = form.icon, form.name
     form:Line(-54)
     ui.lastScan = form:Row(-64, "Last scan")
@@ -473,6 +539,25 @@ local function Build(p)
     ui.note:SetWidth(form.right - 10)
     ui.note:SetWordWrap(true)
 
+    -- the confirmation of a commodity: its buttons are lower than Buy now, so a double click cannot reach them
+    local c = V.Form(off.body, 236)
+    c:Hide()
+    ui.confirm = c
+    c:Line(-54)
+    c.qty = c:Row(-64, "Quantity")
+    c.unit = c:Row(-90, "Final unit price")
+    c.listed = c:Row(-116, "Total in the list")
+    c:Line(-140)
+    c.total = c:Row(-152, "Final total", 14)
+    c.note = V.Text(c, 11, C.muted)
+    c.note:SetPoint("TOPLEFT", c, "TOPLEFT", 10, -186)
+    c.note:SetWidth(c.right - 10)
+    c.note:SetWordWrap(true)
+    c.buy = V.Button(c, "Confirm purchase", c.right - 10, 28, ns.ConfirmPurchase, true)
+    c.buy:SetPoint("TOPLEFT", c, "TOPLEFT", 10, -230)
+    c.cancel = V.Button(c, "Cancel", c.right - 10, 24, CancelPurchase)
+    c.cancel:SetPoint("TOPLEFT", c, "TOPLEFT", 10, -264)
+
     ui.offers = V.List(off.body, {
         { label = "Price", flex = true, right = true, kind = "money" },
         { label = "Available", w = 62, right = true },
@@ -485,6 +570,11 @@ end
 ns.AddPage("buy", { build = Build, render = Render, idle = function()
     if ns.shop.searching then return "Searching the auction house..." end
     if filtering then return "Set the filters, then Search. Add to list keeps the search with its filters." end
+    local p = Pending()
+    if p then
+        return p.state == "quote" and "Asking the game for its final price..." or p.state == "buying" and "Buying..."
+            or "Check the final total, then Confirm purchase."
+    end
     if opened and not opened.offers then return "Reading the offers..." end
     if opened then return opened.row.commodity and "Set the quantity, then Buy now." or "Choose an offer, then Buy now." end
     if #ns.ShopRows() > 0 then return "Click an item to see its offers." end

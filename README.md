@@ -33,7 +33,7 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 - **Search filters**: category, rarity, level, item level, price range, exact name and quantity to buy. A search saved in a list keeps its filters.
 - Every result shows the quantity available, the lowest price and the gap to your last scan.
 - Open an item to see its current offers, set the quantity and check the total before you buy.
-- Commodities go through the game's own confirmation. For equipment the price is read again first, and the purchase is refused if it changed.
+- For commodities, the final price of the game is shown and you confirm it before anything is bought. For equipment the price is read again first, and the purchase is refused if it changed.
 
 ## Sell
 
