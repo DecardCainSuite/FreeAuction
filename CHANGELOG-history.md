@@ -2,6 +2,15 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## FreeAuction 0.3.0
+
+- **My auctions checks the current prices**: opening the page, or pressing Refresh, asks the auction house for the price of each item you have listed. Before, the position came from your last scan, which could be hours old.
+- A new **Checked** column says when each price was read. An auction is marked Lowest or undercut only after its price was read during this visit; until then it says "Not checked".
+- Your own auctions no longer count as an undercut when you list the same item at two prices, and each variant of an item is compared with the same variant.
+- **Every search updates the known prices at once**: searches and listings opened on any page, in the game's own window or by another addon. Tooltips, the Sell page and your bags' value follow without a new scan.
+- **Faster scan**: the next page is asked as soon as the game allows it. A long scan is no longer cut after 90 seconds; it stops only when the game gives no answer for 30 seconds.
+- `/fah diag` also reports the price checks.
+
 ## FreeAuction 0.2.2
 
 - **Drop-down lists in Free Hub**: clicking a line of an open list works again.
