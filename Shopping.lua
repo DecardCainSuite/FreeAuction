@@ -44,7 +44,7 @@ end
 function ns.SearchFor(term, done, private)
     done = done or function() end
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return done(false, "Type a name, or set a filter.") end
+    if term == "" or not private and ns.TermKey(term) == "" then return done(false, "Type a name, or set a filter.") end
     -- the Sell page gives the name of an item as it is: nothing to read in it
     local filter = private and { name = term } or ns.ParseTerm(term)
     local why = ns.FilterProblem(filter)
@@ -113,6 +113,14 @@ function ns.ShopRows()
         end
     end
     return out, waiting
+end
+
+-- The quantity of a search changed after its results came: they follow it.
+function ns.SetWanted(term)
+    local key, want = ns.TermKey(term), ns.ParseTerm(term).quantity
+    for _, r in ipairs(ns.shop.results or {}) do
+        if r.filter and ns.TermKey(ns.MakeTerm(r.filter)) == key then r.filter.quantity = want end
+    end
 end
 
 -- ------------------------------------------------------------ commodities: price, then confirmation

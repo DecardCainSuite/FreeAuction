@@ -104,8 +104,8 @@ SCENES = {
     { "buy-1-empty", function() Bags(0); ns.AHSelect("buy") end },
     { "buy-2-results", function()
         Scan(); Bags(30)
-        ns.Shop().lists = { { name = "Tailoring", open = true, terms = { "Linen Cloth", "Wool Cloth", "Silk Cloth" } },
-                            { name = "Alchemy, the plants to buy every single week", open = true, terms = { "Peacebloom", "Silverleaf", "Earthroot", "Mageroyal and a very long search term" } },
+        ns.Shop().lists = { { name = "Tailoring", open = true, terms = { "Linen Cloth;;;;;;;;;;;;;200", "Wool Cloth;;;;;;;;;;;;;40", "Silk Cloth" } },
+                            { name = "Alchemy, the plants to buy every single week", open = true, terms = { "Peacebloom", "Silverleaf", "Earthroot", "Mageroyal and a very long search term;;;;;;;;;;;;;1500" } },
                             { name = "Twink gear", open = false, terms = { "Smite's Reaver" } } }
         ns.Shop().recent = { "Linen Cloth", "Copper Ore", "Black Pearl" }
         Browse(function(t) return true end)
@@ -125,6 +125,13 @@ SCENES = {
     { "buy-5e-bought", function()
         FAKE.clock = 5; Label("Confirm purchase"); FAKE.fire("COMMODITY_PURCHASE_SUCCEEDED")
         FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+    end },
+    { "buy-5f-wanted", function()
+        Label("Results"); Press(function(f) return f.data and f.data.text == "Wool Cloth" end, "item of the list")
+        Browse(function(t) return t[1] == 2592 end); Answer()
+        Row(2592); FAKE.commodityRows[2592] = { { unitPrice = 1310, quantity = 9 }, { unitPrice = 1350, quantity = 17 } }
+        FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+        Tip("Change this search or its quantity")
     end },
     { "buy-6-equipment", function()
         Browse(function(t) return t[2]:find("Girdle") end); ns.SearchFor("Girdle", function() end); Label("Results"); Answer()

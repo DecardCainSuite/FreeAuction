@@ -1,7 +1,7 @@
 <p align="center"><img src="curseforge/images/FreeAuction-logo-400.png" width="120" alt="FreeAuction logo"></p>
 <h1 align="center">FreeAuction</h1>
 <p align="center">Shopping lists with filters, guided posting of your bags, undercut check, sales history and scanned prices in tooltips, in a tab of the auction house.</p>
-<p align="center"><a href="https://www.curseforge.com/wow/addons/freeauction"><b>Download on CurseForge</b></a> · version <b>0.3.2</b> · WoW Forever (1.60.1) · <code>/fah</code></p>
+<p align="center"><a href="https://www.curseforge.com/wow/addons/freeauction"><b>Download on CurseForge</b></a> · version <b>0.3.3</b> · WoW Forever (1.60.1) · <code>/fah</code></p>
 
 ![FreeAuction](curseforge/images/fauc_1.png)
 
@@ -29,8 +29,8 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 
 ## Buy
 
-- **Shopping lists**: keep the items you buy often and search a whole list in one click. Recent searches are kept too.
-- **Search filters**: category, rarity, level, item level, price range, exact name and quantity to buy. A search saved in a list keeps its filters.
+- **Shopping lists**: keep the items you buy often and search a whole list in one click. Say how many you want of each: the quantity is filled in when you open the item. Recent searches are kept too.
+- **Search filters**: category, rarity, level, item level, price range and exact name. A search saved in a list keeps its filters.
 - Every result shows the quantity available, the lowest price and the gap to your last scan.
 - Open an item to see its current offers, set the quantity and check the total before you buy.
 - For commodities, the final price of the game is shown and you confirm it before anything is bought. For equipment the price is read again first, and the purchase is refused if it changed.

@@ -14,7 +14,8 @@ local editing                    -- { list, index }: the term being changed, { l
 local deleting                   -- the list or the term whose deletion waits for a second click
 local filter = {}                -- the filters of the search on screen (the name is in the search field)
 local filtering                  -- the filter panel is open
-local opened                     -- the result opened: { row, qty, pick, offers }
+local opened                     -- the result opened: { row, qty, pick, offers, wanted }
+local settled                    -- the quantity on screen was searched, saved or loaded: another name typed clears it
 
 local function Refresh() ns.RefreshPage() end
 local function Say(text, kind) ns.Say("buy", text, kind) end
@@ -34,6 +35,9 @@ local function LoadTerm(term)
     ui.term:Put(filter.name)
     filter.name = nil
     ui.filterPanel:Fill()
+    ui.want:ClearFocus()
+    ui.want:Put(filter.quantity and tostring(filter.quantity) or "")
+    settled = true
 end
 
 -- The search on screen as text: the name typed, with the filters. A name typed in quotes is an exact name, and
@@ -45,6 +49,8 @@ local function TermOnScreen()
         if text:find(";", 1, true) then filter = typed else filter.exact = typed.exact end
         ui.term:ClearFocus()
         ui.term:Put(typed.name)
+        ui.want:ClearFocus()
+        ui.want:Put(filter.quantity and tostring(filter.quantity) or "")
         ui.filterPanel:Fill()
         text = typed.name
     end
@@ -61,16 +67,35 @@ local function Search(term)
     if ns.shop.searching then filtering = nil end      -- refused at once: the panel stays, to correct it
     Refresh()
 end
-local function SearchScreen() Search(TermOnScreen()) end
+local function SearchScreen()
+    local term = TermOnScreen()
+    settled = true
+    Search(term)
+end
 local function SearchSaved(term) LoadTerm(term); Search(term) end
 
 local function ResetFilters()
-    filter = {}
+    filter = { quantity = filter.quantity }          -- not a filter: it stays in its field
     ui.filterPanel:Fill()
     Refresh()
 end
 
--- The name and the filters of a search, in words.
+-- The quantity typed next to the name.
+local function WantTyped(eb)
+    local n = tonumber(eb:GetText())
+    filter.quantity = n and n > 0 and n or nil
+    settled = nil
+end
+
+-- The name typed by hand: the quantity of the search before it is not for this one.
+local function NameTyped()
+    if settled and not (editing and editing.index) then
+        settled, filter.quantity = nil, nil
+        ui.want:Put("")
+    end
+end
+
+-- The name and the filters of a search, in words, and the quantity to buy.
 local function Words(term) return ns.TermLabel(term, ns.RarityName) end
 
 local function SearchList(l)
@@ -105,6 +130,21 @@ local function SaveName()
     Refresh()
 end
 
+-- Fills in the quantity wanted of the item opened, as far as the offers go.
+local function Prefill(o)
+    o.wanted = ns.WantedOf(ns.shop.results or {}, o.row)
+    o.qty = o.row.commodity and o.wanted or 1
+    o.fill = true                -- until the offers are read or the player types a quantity
+end
+
+-- The quantity of a search was saved: the results and the item on screen follow.
+local function Wanted(term)
+    ns.SetWanted(term)
+    if opened and ns.WantedOf(ns.shop.results or {}, opened.row) ~= opened.wanted then
+        Prefill(opened)
+    end
+end
+
 -- "Add to list" or, while a term is being changed, "Save term"
 local function SaveTerm()
     local term = TermOnScreen()
@@ -113,13 +153,15 @@ local function SaveTerm()
         Say(why, "bad")
     elseif editing and editing.index then
         local ok, why = ns.ShopEditTerm(editing.list, editing.index, term)
-        if ok then StopEditing(); Say("Search saved.", "good") else Say(why, "bad") end
+        if ok then StopEditing(); Wanted(term); Say("Search saved.", "good") else Say(why, "bad") end
     elseif listSel then
         local ok, why = ns.ShopAddTerm(listSel, term)
         if ok then
             listSel.open = true
             side = "lists"
-            Say("Added to \"" .. listSel.name .. "\".", "good")
+            settled = true
+            Wanted(term)
+            Say(why == "quantity" and "Quantity changed in \"" .. listSel.name .. "\"." or "Added to \"" .. listSel.name .. "\".", "good")
         else
             Say(why, "bad")
         end
@@ -144,7 +186,13 @@ local function OpenRow(r)
         return Refresh()
     end
     ns.DropPurchase()
-    opened = { row = r, qty = r.commodity and r.filter and r.filter.quantity or 1 }
+    -- a quantity typed after the search counts too
+    if filter.quantity and not ns.shop.list and ns.shop.term then
+        local term = TermOnScreen()
+        if ns.TermKey(term) == ns.TermKey(ns.shop.term) then ns.SetWanted(term) end
+    end
+    opened = { row = r }
+    Prefill(opened)
     Say(nil)
     ReadOffers(opened)
     Refresh()
@@ -169,6 +217,15 @@ local function CommodityTotal(o)
     return found > 0 and total or nil, stock
 end
 
+-- Fewer units for sale than wanted: takes them all (the note under Buy now says so).
+local function Fit(o)
+    local _, stock = CommodityTotal(o)
+    if o.row.commodity and o.fill and o.offers then
+        o.fill = nil
+        if stock > 0 and o.qty > stock then o.qty = stock end
+    end
+end
+
 local function Buy()
     local o = opened
     if not o then return end
@@ -177,6 +234,7 @@ local function Buy()
         Say(nil)
         ns.BuyCommodityUnits(o.row.itemID, o.qty, function(ok, msg)
             Say(msg, ok and "good" or "bad")
+            if ok then o.wanted = nil end
             if opened == o then          -- bought or not, the offers on screen are out of date
                 o.offers = nil
                 ReadOffers(o, true)
@@ -239,11 +297,11 @@ local function ListRows(shop)
         if l.open then
             for i, t in ipairs(l.terms) do
                 local current = editing and editing.list == l and editing.index == i
-                local name, words = Words(t)
-                rows[#rows + 1] = { text = name, count = words ~= "" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
+                local name, words, want = Words(t)
+                rows[#rows + 1] = { text = name, qty = want, count = words ~= "" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
                     selected = current, onClick = function() listSel = l; SearchSaved(t) end,
                     actions = {
-                        { image = "pen", tip = "Change this search", fn = function()
+                        { image = "pen", tip = "Change this search or its quantity", fn = function()
                             listSel, editing = l, { list = l, index = i }
                             LoadTerm(t)
                             ui.term:SetFocus()
@@ -263,12 +321,12 @@ end
 local function RecentRows(shop)
     local rows = {}
     for _, t in ipairs(shop.recent) do
-        local name, words = Words(t)
-        rows[#rows + 1] = { text = name, count = words ~= "" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
+        local name, words, want = Words(t)
+        rows[#rows + 1] = { text = name, qty = want, count = words ~= "" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
             flat = true, onClick = function() SearchSaved(t) end,
             actions = listSel and { { image = "plus", tip = "Add to \"" .. listSel.name .. "\"", fn = function()
                 local ok, why = ns.ShopAddTerm(listSel, t)
-                Say(ok and ("Added to \"" .. listSel.name .. "\".") or why, ok and "good" or "bad")
+                Say(ok and why == "quantity" and ("Quantity changed in \"" .. listSel.name .. "\".") or ok and ("Added to \"" .. listSel.name .. "\".") or why, ok and "good" or "bad")
                 Refresh()
             end } } or nil }
     end
@@ -385,8 +443,10 @@ local function RenderOffers()
 
     ui.qty:SetShown(com and true or false)
     ui.qtyOne:SetShown(not com)
+    ui.qtyOne:SetText(o.wanted and o.wanted > 1 and "1 of " .. V.Group(o.wanted) or "1")
     local total, stock
     if com then
+        Fit(o)
         total, stock = CommodityTotal(o)
         ui.qty:Set(o.qty, math.max(1, stock))
         ui.unit:SetText(total and V.Coins(math.floor(total / math.max(1, math.min(o.qty, stock)) + 0.5)) or "-")
@@ -406,7 +466,9 @@ local function RenderOffers()
     elseif not com and not o.pick then why = "Choose an offer in the list." end
     ui.buy.why = why
     ui.buy:SetEnabled(why == nil)
-    ui.note:SetText(why or (com and "You confirm the final price in the next step." or "The price is checked again before buying."))
+    local short = com and not why and o.wanted and o.wanted > stock and o.qty == stock
+    V.Ink(ui.note, short and C.accent or C.muted)
+    ui.note:SetText(why or short and ("Only %s for sale, you want %s."):format(V.Group(stock), V.Group(o.wanted)) or (com and "You confirm the final price in the next step." or "The price is checked again before buying."))
 end
 
 local function Render()
@@ -471,12 +533,19 @@ local function Build(p)
     bar:SetPoint("TOPLEFT", left, "TOPRIGHT", 8, 0)
     bar:SetPoint("TOPRIGHT", p, "TOPRIGHT", 0, 0)
     bar:SetHeight(36)
-    ui.term = V.Input(bar, 100, 24, { hint = "Search an item", image = "search", onEnter = SearchScreen })
+    ui.term = V.Input(bar, 100, 24, { hint = "Search an item", image = "search", onEnter = SearchScreen, onEdit = NameTyped })
     ui.term:SetPoint("LEFT", bar, "LEFT", 6, 0)
-    ui.term:SetPoint("RIGHT", bar, "RIGHT", -274, 0)
+    ui.term:SetPoint("RIGHT", bar, "RIGHT", -328, 0)
     ui.cancel = V.IconButton(ui.term, "close", 10, "Stop changing", function() StopEditing(); Refresh() end)
+    ui.want = V.Input(bar, 48, 24, { hint = "Qty", number = true, center = true, onEdit = WantTyped,
+        tip = "How many to buy. Kept with the search in your list, and filled in when you open the item.",
+        onEnter = function() if editing and editing.index then SaveTerm() else SearchScreen() end end })
+    ui.want:SetMaxLetters(5)
+    ui.want:SetPoint("LEFT", ui.term, "RIGHT", 6, 0)
+    ui.term:SetScript("OnTabPressed", function() ui.want:SetFocus() end)
+    ui.want:SetScript("OnTabPressed", function() ui.term:SetFocus() end)
     ui.filters = V.Button(bar, "Filters", 90, 24, function() filtering = not filtering or nil; Refresh() end)
-    ui.filters:SetPoint("LEFT", ui.term, "RIGHT", 6, 0)
+    ui.filters:SetPoint("LEFT", ui.want, "RIGHT", 6, 0)
     ui.filters.tip = "Category, rarity, level, price..."
     ui.clear = V.IconButton(ui.filters, "close", 9, "Clear the filters", ResetFilters)
     ui.clear:SetPoint("RIGHT", ui.filters, "RIGHT", -1, 0)
@@ -527,7 +596,7 @@ local function Build(p)
     ui.lastAge:SetPoint("RIGHT", form, "TOPLEFT", form.right, -86)
     ui.qtyOne = form:Row(-104, "Quantity")
     ui.qtyOne:SetText("1")
-    ui.qty = V.Quantity(form, function(v) if opened then opened.qty = v; Refresh() end end)
+    ui.qty = V.Quantity(form, function(v) if opened then opened.qty, opened.fill = v, nil; Refresh() end end)
     ui.qty:SetPoint("RIGHT", form, "TOPLEFT", form.right, -110)
     ui.unit = form:Row(-132, "Unit price")
     form:Line(-154)

@@ -334,7 +334,12 @@ function V.Input(parent, w, h, o)
     hint:SetPoint("LEFT", eb, "LEFT", left, 0)
     hint:SetPoint("RIGHT", eb, "RIGHT", -8, 0)
     hint:SetText(o.hint or "")
+    if o.center then hint:SetJustifyH("CENTER"); hint:SetPoint("RIGHT", eb, "RIGHT", -3, 0) end
     eb.hint = hint
+    if o.tip then
+        eb:SetScript("OnEnter", function(s) ShowTip(s, o.tip) end)
+        eb:SetScript("OnLeave", HideTip)
+    end
     function eb:PaintHint() self.hint:SetShown((self:GetText() or "") == "") end
     -- the game calls OnTextChanged after SetText too, with user = false
     eb:SetScript("OnTextChanged", function(s, user)
@@ -802,6 +807,7 @@ function V.Tree(parent)
         row.fold = V.Glyph(row, "right", 9, C.dim)
         row.fold:SetPoint("LEFT", row, "LEFT", 9, 0)
         row.text = V.Text(row, 12, C.text)
+        row.qty = V.Text(row, 12, C.accent)         -- "x20": never cut, the name is
         row.acts = {}
         for k = 1, MAXA do
             local b = V.IconButton(row, "close", 11, nil, nil)
@@ -825,7 +831,11 @@ function V.Tree(parent)
         local acts = d.actions or {}
         row.text:ClearAllPoints()
         row.text:SetPoint("LEFT", row, "LEFT", d.head and 24 or d.flat and 10 or 26, 0)
-        row.text:SetPoint("RIGHT", row, "RIGHT", -14 - #acts * 19, 0)
+        row.qty:SetText(d.qty and "x" .. d.qty or "")
+        row.qty:ClearAllPoints()
+        row.qty:SetPoint("RIGHT", row, "RIGHT", -14 - #acts * 19, 0)
+        if d.qty then row.text:SetPoint("RIGHT", row.qty, "LEFT", -6, 0)
+        else row.text:SetPoint("RIGHT", row, "RIGHT", -14 - #acts * 19, 0) end
         for k, b in ipairs(row.acts) do
             local a = acts[k - MAXA + #acts]       -- packed at the right
             b:SetShown(a ~= nil)

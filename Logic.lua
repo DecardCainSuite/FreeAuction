@@ -733,6 +733,7 @@ function ns.ParseTerm(term)
             local n = tonumber(part)
             if n and (key == "minPrice" or key == "maxPrice") then n = math.floor(n * 10000 + 0.5) end
             -- rarity 0 is Poor; a 0 anywhere else means "not set"
+            if n and key == "quantity" then n = math.min(99999, math.floor(n)) end
             if n and n >= 0 and (n > 0 or key == "quality") then f[key] = n end
         end
     end
@@ -755,10 +756,18 @@ function ns.MakeTerm(f)
     return (table.concat(parts, ";"):gsub(";+$", ""))
 end
 
--- How many filters are set (a minimum with its maximum counts once; the exact name counts).
+-- A search without its quantity, in lower case: two searches with the same key look for the same thing.
+function ns.TermKey(term)
+    local f = ns.ParseTerm(term)
+    f.quantity = nil
+    return ns.MakeTerm(f):lower()
+end
+
+-- How many filters are set (a minimum with its maximum counts once; the exact name counts). The quantity to buy
+-- filters nothing: it has its own field.
 function ns.FilterCount(f)
     local n = 0
-    for _, on in ipairs({ f.exact or false, f.category or false, f.quality or false, f.quantity or false, f.minIlvl or f.maxIlvl or false,
+    for _, on in ipairs({ f.exact or false, f.category or false, f.quality or false, f.minIlvl or f.maxIlvl or false,
                           f.minLevel or f.maxLevel or false, f.minPrice or f.maxPrice or false }) do
         if on then n = n + 1 end
     end
@@ -784,7 +793,7 @@ local function Range(label, a, b, show)
     return label .. (a and " from " .. show(a) or " up to " .. show(b))
 end
 
--- The two texts shown for a search: its name, and its filters in words ("" without filter).
+-- What is shown for a search: its name, its filters in words ("" without filter), and the quantity to buy or nil.
 -- rarity turns a rarity number into its name (given by the interface).
 local function Short(copper)          -- "5g 20s": the parts that are not 0
     local out = {}
@@ -801,8 +810,27 @@ function ns.TermLabel(term, rarity)
     if f.minLevel or f.maxLevel then out[#out + 1] = Range("level", f.minLevel, f.maxLevel) end
     if f.minIlvl or f.maxIlvl then out[#out + 1] = Range("item level", f.minIlvl, f.maxIlvl) end
     if f.minPrice or f.maxPrice then out[#out + 1] = Range("price", f.minPrice, f.maxPrice, Short) end
-    if f.quantity then out[#out + 1] = "buy " .. f.quantity end
-    return f.name ~= "" and f.name or "Any item", table.concat(out, ", ")
+    return f.name ~= "" and f.name or "Any item", table.concat(out, ", "), f.quantity
+end
+
+-- How many units of an item the player wants, or nil. rows: every result of the search, r: the one opened, each
+-- { itemID, key, fullName, filter }. A search by a part of a name finds other items too: when it also found the
+-- item of that exact name, its quantity is for that one only. An item found by several searches of a list takes
+-- the quantity of the one with its exact name, else the first quantity.
+function ns.WantedOf(rows, r)
+    local function Id(x) local k = x.key or {} return x.itemID .. ":" .. (k.itemLevel or 0) .. ":" .. (k.itemSuffix or 0) end
+    local function Named(x) return x.filter and x.filter.name ~= "" and (x.fullName or x.name or ""):lower() == (x.filter.name or ""):lower() end
+    local named = {}
+    for _, x in ipairs(rows) do if Named(x) then named[x.filter] = true end end
+    local id, found = Id(r), nil
+    for _, x in ipairs(rows) do
+        local want = x.filter and x.filter.quantity
+        if want and Id(x) == id then
+            if Named(x) then return want end
+            if not named[x.filter] then found = found or want end
+        end
+    end
+    return found
 end
 
 -- The filters the game does not apply itself: exact name, item level, price.
@@ -838,11 +866,18 @@ function ns.ShopAddList(shop, name)
     return list
 end
 
+-- A search already in the list, given with another quantity, changes its quantity: true, "quantity".
 function ns.ShopAddTerm(list, term)
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return false, "Type a name, or set a filter." end
-    for _, t in ipairs(list.terms) do
-        if t:lower() == term:lower() then return false, "Already in the list." end
+    local key = ns.TermKey(term)
+    if key == "" then return false, "Type a name, or set a filter." end
+    for i, t in ipairs(list.terms) do
+        if ns.TermKey(t) == key then
+            local want = ns.ParseTerm(term).quantity
+            if not want or want == ns.ParseTerm(t).quantity then return false, "Already in the list." end
+            list.terms[i] = term
+            return true, "quantity"
+        end
     end
     table.insert(list.terms, term)
     return true
@@ -881,10 +916,11 @@ end
 -- Changes the term at index: trimmed, not empty, and not a duplicate of another term of the list.
 function ns.ShopEditTerm(list, index, term)
     term = (term or ""):gsub("^%s+", ""):gsub("%s+$", "")
-    if term == "" then return false, "Type a name, or set a filter." end
+    local key = ns.TermKey(term)
+    if key == "" then return false, "Type a name, or set a filter." end
     if not list.terms[index] then return false, "No such term." end
     for i, t in ipairs(list.terms) do
-        if i ~= index and t:lower() == term:lower() then return false, "Already in the list." end
+        if i ~= index and ns.TermKey(t) == key then return false, "Already in the list." end
     end
     list.terms[index] = term
     return true
@@ -893,8 +929,9 @@ end
 -- Most recent searches first, at most ten.
 function ns.ShopRemember(shop, term)
     if not term or term == "" then return end
+    local key = ns.TermKey(term)
     for i = #shop.recent, 1, -1 do
-        if shop.recent[i]:lower() == term:lower() then table.remove(shop.recent, i) end
+        if ns.TermKey(shop.recent[i]) == key then table.remove(shop.recent, i) end
     end
     table.insert(shop.recent, 1, term)
     while #shop.recent > 10 do table.remove(shop.recent) end

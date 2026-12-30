@@ -1,5 +1,5 @@
 -- Free Auction - the filters of a search on the Buy page: category, rarity, level, item level, price, exact
--- name, quantity to buy. The panel only edits the filter it is given; BuyPage.lua searches.
+-- name. The panel only edits the filter it is given; BuyPage.lua searches.
 
 local ADDON, ns = ...
 local V = ns.V
@@ -130,9 +130,10 @@ function ns.BuildFilters(parent, o)
     end), FIELD, mid)
     Word("The name typed above, whole or in part", FIELD + 154, mid)
 
-    mid = Row("Quantity", function(f) return f.quantity end, function(f) f.quantity = nil end)
-    Number("quantity", FIELD, mid, "1", 5)
-    Word("Units to buy, filled in when you open the item", FIELD + 154, mid)
+    -- the quantity to buy has its own field in the search bar (BuyPage.lua)
+    -- mid = Row("Quantity", function(f) return f.quantity end, function(f) f.quantity = nil end)
+    -- Number("quantity", FIELD, mid, "1", 5)
+    -- Word("Units to buy, filled in when you open the item", FIELD + 154, mid)
 
     -- Tab goes from one field to the next
     for i, b in ipairs(chain) do

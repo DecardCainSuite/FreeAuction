@@ -49,7 +49,7 @@ local text = ns.MakeTerm(full)
 eq("term: Auctionator's order of fields", text, '"Sword";Weapons/One-Handed;10;20;5;15;;;0.0039;1.2345;0;;;7')
 local back = ns.ParseTerm(text)
 for k, v in pairs(full) do eq("term: " .. k .. " read back", back[k], v) end
-eq("term: seven filters", ns.FilterCount(back), 7)
+eq("term: six filters, the quantity is not one", ns.FilterCount(back), 6)
 eq("term: a text written by Auctionator", ns.ParseTerm(";Armor;0;0;0;0;0;0;0;5;2;;;0").maxPrice, 50000)
 eq("term: its zeros are not filters", ns.FilterCount(ns.ParseTerm(";Armor;0;0;0;0;0;0;0;5;2;;;0")), 3)
 eq("term: nothing at all", ns.MakeTerm({}), "")
@@ -134,6 +134,28 @@ eq("one term kept", #list.terms, 1)
 check("remove term", ns.ShopRemoveTerm(list, 1))
 eq("term removed", #list.terms, 0)
 check("remove missing term refused", not ns.ShopRemoveTerm(list, 3))
+
+-- a quantity to buy, kept with the search
+local ql = { name = "Q", terms = {} }
+local q20 = ns.MakeTerm({ name = "Shard", quantity = 20 })
+check("quantity added", ns.ShopAddTerm(ql, q20))
+eq("quantity read back", select(3, ns.TermLabel(ql.terms[1])), 20)
+eq("quantity not in the filters in words", select(2, ns.TermLabel(ql.terms[1])), "")
+check("same item without quantity refused", not ns.ShopAddTerm(ql, "shard"))
+eq("quantity kept", ql.terms[1], q20)
+eq("same item with another quantity changes it", select(2, ns.ShopAddTerm(ql, ns.MakeTerm({ name = "Shard", quantity = 5 }))), "quantity")
+eq("still one term", #ql.terms, 1)
+eq("quantity changed", ns.ParseTerm(ql.terms[1]).quantity, 5)
+check("quantity removed by the pen", ns.ShopEditTerm(ql, 1, "Shard"))
+eq("plain name again", ql.terms[1], "Shard")
+check("a quantity alone is refused", not ns.ShopAddTerm(ql, ns.MakeTerm({ quantity = 5 })))
+local fc, fb = { name = "linen cloth", quantity = 20 }, { name = "cloth", quantity = 7 }
+local lin, bolt = { itemID = 1, fullName = "Linen Cloth", filter = fc }, { itemID = 2, fullName = "Bolt of Linen Cloth", filter = fc }
+eq("wanted: the item of that name", ns.WantedOf({ bolt, lin }, lin), 20)
+eq("wanted: not another item found with it", ns.WantedOf({ bolt, lin }, bolt), nil)
+eq("wanted: a part of a name", ns.WantedOf({ bolt }, bolt), 20)
+eq("wanted: the exact name wins", ns.WantedOf({ { itemID = 1, fullName = "Linen Cloth", filter = fb }, lin }, lin), 20)
+eq("wanted: nothing asked", ns.WantedOf({ { itemID = 1, filter = { name = "x" } } }, { itemID = 1 }), nil)
 
 ns.ShopRemember(shop, "bandage")
 ns.ShopRemember(shop, "Bandage")
