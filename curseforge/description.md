@@ -10,13 +10,14 @@
 ## Gallery (title — description)
 
 1. `images/fauc_1.png` — **FreeAuction** — The auction house, in one clear window.
-2. `images/fauc_2.png` — **Buy from your shopping lists** — Search a whole list in one click and compare every offer with your last scan.
-3. `images/fauc_3.png` — **Filters that stay with the search** — Category, rarity, level, price and more, saved in your shopping lists.
-4. `images/fauc_4.png` — **Post your bags, item by item** — Each item opens with its price ready: click Post or Skip.
-5. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the current lowest price, checked when you open the page.
-6. `images/fauc_6.png` — **What you sold, day by day** — Totals, a chart per day and every operation, for each character.
-7. `images/fauc_7.png` — **Scan once, see prices anywhere** — The lowest scanned price in item tooltips, and what your bags are worth.
-8. `images/fauc_8.png` — **Your sales chart, anywhere** — Open it with /fah away from the auction house, or in Free Hub.
+2. `images/fauc_2.png` — **Buy from your shopping lists** — Say how many you want of each item, then search the whole list in one click.
+3. `images/fauc_9.png` — **A shopping list from Wowhead** — Copy the reagents of a craft, paste them in the game, and your list is ready.
+4. `images/fauc_3.png` — **Filters that stay with the search** — Category, rarity, level, price and more, saved in your shopping lists.
+5. `images/fauc_4.png` — **Post your bags, item by item** — Each item opens with its price ready: click Post or Skip.
+6. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the current lowest price, checked when you open the page.
+7. `images/fauc_6.png` — **What you sold, day by day** — Totals, a chart per day and every operation, for each character.
+8. `images/fauc_7.png` — **Scan once, see prices anywhere** — The lowest scanned price in item tooltips, and what your bags are worth.
+9. `images/fauc_8.png` — **Your sales chart, anywhere** — Open it with /fah away from the auction house, or in Free Hub.
 
 ---
 

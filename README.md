@@ -9,18 +9,19 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><img src="curseforge/images/fauc_2.png" alt="Buy from your shopping lists"><br><b>Buy from your shopping lists</b><br><sub>Search a whole list in one click and compare every offer with your last scan.</sub></td>
+<td width="50%" valign="top"><img src="curseforge/images/fauc_2.png" alt="Buy from your shopping lists"><br><b>Buy from your shopping lists</b><br><sub>Say how many you want of each item, then search the whole list in one click.</sub></td>
+<td width="50%" valign="top"><img src="curseforge/images/fauc_9.png" alt="A shopping list from Wowhead"><br><b>A shopping list from Wowhead</b><br><sub>Copy the reagents of a craft, paste them in the game, and your list is ready.</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_3.png" alt="Filters that stay with the search"><br><b>Filters that stay with the search</b><br><sub>Category, rarity, level, price and more, saved in your shopping lists.</sub></td>
-</tr>
-<tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_4.png" alt="Post your bags, item by item"><br><b>Post your bags, item by item</b><br><sub>Each item opens with its price ready: click Post or Skip.</sub></td>
+</tr>
+<tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_5.png" alt="Know when you are undercut"><br><b>Know when you are undercut</b><br><sub>Your auctions next to the current lowest price.</sub></td>
-</tr>
-<tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_6.png" alt="What you sold, day by day"><br><b>What you sold, day by day</b><br><sub>Totals, a chart per day and every operation, for each character.</sub></td>
-<td width="50%" valign="top"><img src="curseforge/images/fauc_7.png" alt="Scan once, see prices anywhere"><br><b>Scan once, see prices anywhere</b><br><sub>The lowest scanned price in item tooltips, and what your bags are worth.</sub></td>
 </tr>
 <tr>
+<td width="50%" valign="top"><img src="curseforge/images/fauc_7.png" alt="Scan once, see prices anywhere"><br><b>Scan once, see prices anywhere</b><br><sub>The lowest scanned price in item tooltips, and what your bags are worth.</sub></td>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_8.png" alt="Your sales chart, anywhere"><br><b>Your sales chart, anywhere</b><br><sub>Open it with /fah away from the auction house, or in Free Hub.</sub></td>
 </tr>
 </table>
