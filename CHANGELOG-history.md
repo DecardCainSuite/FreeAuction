@@ -2,6 +2,10 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## FreeAuction 0.2.2
+
+- **Drop-down lists in Free Hub**: clicking a line of an open list works again.
+
 ## FreeAuction 0.2.1
 
 - **Buying commodities works**: Buy now asks the game for its final price, then FreeAuction shows it with **Confirm purchase** and **Cancel**. Before, the page announced a window of the game that never opened, and nothing was bought.
