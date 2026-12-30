@@ -474,8 +474,11 @@ function V.Dropdown(parent, w, items, get, set)
         if list:IsShown() then return list:Hide() end
         list:SetFrameStrata("FULLSCREEN_DIALOG")     -- set at each opening: Free Hub changes the strata around it
         Render()
+        for _, r in ipairs(rows) do r:SetFrameLevel(list:GetFrameLevel() + 2) end     -- above the list, or it takes their clicks
         list:Show()
     end)
+    local L = LibStub and LibStub("LibFreeUI-1.0", true)
+    if L and L.ListMouse then L.ListMouse(list, rows) end
     b.list = list
     function b:Paint()
         for _, it in ipairs(items()) do if it[1] == get() then self.label:SetText(it[2]) end end
