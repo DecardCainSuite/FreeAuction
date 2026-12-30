@@ -313,12 +313,14 @@ local function RenderItem(row)
     local deposit = total and qty <= row.max and ns.API.Deposit(row.bag, row.slot, com, d.hours, qty)
     ui.total:SetText(total and V.Coins(total) or "-")
     ui.deposit:SetText(deposit and V.Coins(deposit) or "-")
-    ui.net:SetText(total and V.Coins(ns.NetProceeds(total)) or "-")
+    local cut = ns.CutOf(ns.API.House(), ns.Store().cuts)
+    ui.net:SetText(total and V.Coins(ns.NetProceeds(total, cut)) or "-")
+    ui.netLabel:SetText(("You receive (%g %% cut)"):format(cut * 100))
 
     local text, color = "", C.muted
     local pos, pct = ns.PositionOf(price, low)
     if reading == itemID then text = "Reading the current price..."
-    elseif deposit and ns.P().depWarn and ns.DepositTooHigh(deposit, total) then text, color = "The deposit is more than this sale brings in.", C.bad
+    elseif deposit and ns.P().depWarn and ns.DepositTooHigh(deposit, total, cut) then text, color = "The deposit is more than this sale brings in.", C.bad
     elseif price and pos == "best" then text, color = "You have the lowest price.", C.good
     elseif price and pos == "under" then text, color = ("%.0f %% above the lowest price (%s)."):format(math.max(1, pct), V.Coins(low, 10)), C.accentHi
     elseif price then text = "No price known to compare with." end
@@ -469,7 +471,7 @@ local function Build(p)
     f:Line(-180)
     ui.total = f:Row(-187, "Total")
     ui.deposit = f:Row(-206, "Deposit")
-    ui.net = f:Row(-225, "You receive")
+    ui.net, ui.netLabel = f:Row(-225, "You receive")
     f:Line(-246)
     ui.note = V.Text(f, 11, C.muted)
     ui.note:SetPoint("LEFT", f, "TOPLEFT", 10, -260)

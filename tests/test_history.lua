@@ -121,4 +121,29 @@ table.remove(INBOX, 1)
 FAKE.fire("MAIL_INBOX_UPDATE"); FAKE.fire("MAIL_CLOSED")
 eq("mail taken", #state.sales, 1)
 eq("no error", FreeAuctionDB.errors and FreeAuctionDB.errors[1].err, nil)
+-- the house of the auction and the cut of its invoice, through the events
+do
+    local side = "Neutral"
+    local here, group = UnitExists, UnitFactionGroup
+    UnitExists = function(u) return u == "npc" end
+    UnitFactionGroup = function() return side end
+    ns.ahOpen = true
+    eq("neutral house", ns.API.House(), "Neutral")
+    side = nil
+    eq("an auctioneer with no side is neutral", ns.API.House(), "Neutral")
+    side = "Horde"
+    eq("faction house", ns.API.House(), "Horde")
+    FreeAuctionDB.cuts = nil
+    ns.AddPending(state, { itemID = 100, name = "Item 100", quantity = 1, buyout = 5000, commodity = true, time = time() - 7200 }, time())
+    FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 9901)
+    GetInboxInvoiceInfo = function(i) if i == 1 then return "seller", "Item 100", "Zoe", 5000, 5000, 5, 500, 0, 0, 0, 1 end end
+    GetInboxHeaderInfo = function() return nil, nil, "Auction House", "x", 0, 0, 30, 0 end
+    GetInboxNumItems = function() return 1 end
+    FAKE.fire("MAIL_SHOW"); FAKE.fire("MAIL_INBOX_UPDATE"); FAKE.fire("MAIL_CLOSED")
+    eq("the invoice gives the cut of its house", FreeAuctionDB.cuts and FreeAuctionDB.cuts.Horde, 0.1)
+    eq("no error in the mail", FreeAuctionDB.errors and FreeAuctionDB.errors[1].err, nil)
+    ns.ahOpen = false
+    eq("closed: unknown", ns.API.House(), nil)
+    UnitExists, UnitFactionGroup, FreeAuctionDB.cuts = here, group, nil
+end
 io.write(("test_history: %d checks\n"):format(passed))

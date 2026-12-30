@@ -2,6 +2,19 @@
 
 Newest first. Each release's notes come from `CHANGELOG.md` at the time it was published.
 
+## FreeAuction 0.3.2
+
+- **Sell page, "You receive"**: the auction house's cut depends on the house that is open, 5 % in a faction's house and 15 % in a neutral one. The rate is written next to the amount. Before, 5 % was always used.
+- The rate is corrected by the invoices of your own sales when they show another one.
+
+## FreeAuction 0.3.1
+
+- **Missing sales and purchases**: the game only announces a sale while that character is online. FreeAuction now also reads the invoices in your auction mail when you open the mailbox, and the sold auctions in My auctions. Each sale is counted once.
+- A sale is no longer lost when the game says that the auction ended before it says that it was sold.
+- **Full names**: each character is listed under its first name and surname, and two characters with the same first name have separate histories. Your existing records move to the full name. When two of your characters could own a record, it stays as it is, marked "older data".
+- **Unknown item**: the name is found when the item is known, or from its mail.
+- My auctions shows the price of one unit for a sold stack, not the price of the stack.
+
 ## FreeAuction 0.3.0
 
 - **My auctions checks the current prices**: opening the page, or pressing Refresh, asks the auction house for the price of each item you have listed. Before, the position came from your last scan, which could be hours old.

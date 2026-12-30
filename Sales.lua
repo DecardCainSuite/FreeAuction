@@ -111,7 +111,7 @@ local function ReadInbox(state, now)
     if not mailOpenedAt or not (GetInboxNumItems and GetInboxInvoiceInfo and GetInboxHeaderInfo) then return end
     local mails = {}
     for i = 1, GetInboxNumItems() or 0 do
-        local kind, name, who, bid, _, _, _, _, _, _, count = GetInboxInvoiceInfo(i)
+        local kind, name, who, bid, _, _, cut, _, _, _, count = GetInboxInvoiceInfo(i)
         -- "seller_temp_invoice" tells a sale whose money is still to come: its final mail follows
         if (kind == "seller" or kind == "buyer") and tonumber(bid) then
             local _, _, _, _, _, _, daysLeft = GetInboxHeaderInfo(i)
@@ -126,6 +126,7 @@ local function ReadInbox(state, now)
                 mail.items = items > 0 and items or nil
             else
                 mail.itemID = ItemOf(name)
+                mail.cut = tonumber(cut)
             end
             mails[#mails + 1] = mail
         end
@@ -133,6 +134,9 @@ local function ReadInbox(state, now)
     if #mails == 0 then return end
     ns.HealNames(state)
     local sold, bought = ns.ReadMails(state, mails, now, now - mailOpenedAt)
+    local db = ns.Store()
+    db.cuts = db.cuts or {}
+    for _, mail in ipairs(mails) do ns.LearnCut(state, db.cuts, mail.auctionID, mail.total, mail.cut) end
     if #sold + #bought > 0 then
         ns.Print(("read from your mail: %d %s, %d %s."):format(#sold, #sold == 1 and "sale" or "sales", #bought, #bought == 1 and "purchase" or "purchases"))
     end
@@ -157,6 +161,7 @@ frame:SetScript("OnEvent", function(_, event, arg1, arg2, arg3)
         local now = time()
         if event == "AUCTION_HOUSE_AUCTION_CREATED" then
             ns.OnAuctionCreated(state, arg1)
+            ns.KeepHouse(state, arg1, ns.API.House(), now)
         -- AUCTION_CANCELED, AUCTION_HOUSE_AUCTIONS_EXPIRED and the expired notification are read by
         -- Sell.lua, which also removes the auction (it needs the record before it goes).
         elseif event == "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION" then

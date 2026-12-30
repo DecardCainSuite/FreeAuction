@@ -186,6 +186,16 @@ end
 -- ------------------------------------------------------------ posting
 
 -- Deposit the game asks for this posting (hours: 2, 8 or 24). Returns the copper amount, or nil and the reason.
+-- The house that is open: the side of its auctioneer, "Neutral" when it has none. nil when it cannot be told.
+function API.House()
+    if not ns.ahOpen or not (UnitExists and UnitFactionGroup) then return nil end
+    local ok, there = pcall(UnitExists, "npc")
+    if not ok or not there then return nil end
+    local fine, side = pcall(UnitFactionGroup, "npc")
+    if not fine or (issecretvalue and issecretvalue(side)) then return nil end
+    return (side == "Horde" or side == "Alliance") and side or "Neutral"
+end
+
 function API.Deposit(bag, slot, commodity, hours, qty)
     local duration = ns.DurationIndex(hours)
     if not duration then return nil, "Duration refused: " .. tostring(hours) .. " h." end

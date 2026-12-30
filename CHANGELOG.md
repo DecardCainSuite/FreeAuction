@@ -1,3 +1,8 @@
+## FreeAuction 0.3.2
+
+- **Sell page, "You receive"**: the auction house's cut depends on the house that is open, 5 % in a faction's house and 15 % in a neutral one. The rate is written next to the amount. Before, 5 % was always used.
+- The rate is corrected by the invoices of your own sales when they show another one.
+
 ## FreeAuction 0.3.1
 
 - **Missing sales and purchases**: the game only announces a sale while that character is online. FreeAuction now also reads the invoices in your auction mail when you open the mailbox, and the sold auctions in My auctions. Each sale is counted once.

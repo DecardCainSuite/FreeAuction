@@ -902,11 +902,11 @@ function V.Form(parent, w)
         return l
     end
     function f:Row(y, text, size)
-        self:Label(y - 6, text)
+        local l = self:Label(y - 6, text)
         local v = V.Text(self, size or 12, C.text)
         v:SetJustifyH("RIGHT")
         v:SetPoint("RIGHT", self, "TOPLEFT", self.right, y - 6)
-        return v
+        return v, l
     end
     return f
 end

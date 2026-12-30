@@ -450,6 +450,7 @@ function ns.ReadMails(state, mails, now, slack)
                 rec.mailed = (rec.mailed or 0) + qty
                 if not ns.KnownName(rec.name) then rec.name = mail.name or rec.name end
                 rec.itemID = rec.itemID or mail.itemID
+                mail.auctionID = rec.auctionID
             else
                 local unit = mail.total / math.max(1, mail.quantity)
                 local post = sale and Paid(state, mail) or nil
@@ -457,6 +458,7 @@ function ns.ReadMails(state, mails, now, slack)
                         total = math.floor(unit * qty + 0.5), unitPrice = unit, commodity = post and post.commodity or false,
                         auctionID = post and post.auctionID, byMail = true, kind = not sale and "purchase" or nil }
                 table.insert(state[list], rec)
+                mail.auctionID = rec.auctionID
                 local out = sale and sold or bought
                 out[#out + 1] = rec
             end
@@ -597,7 +599,9 @@ end
 -- Durations offered for a posting, in hours: the values Auctionator uses on Forever
 -- (Auctionator/Source_Forever/Constants.lua). Other values are refused before they reach the game.
 ns.DURATIONS = { 2, 8, 24 }
-ns.AFTER_CUT = 0.95          -- the auction house keeps 5 % of a sale (Auctionator: AfterAHCut)
+-- What an auction house keeps of a sale. The game has no function for it: 5 % in a faction's house, 15 % in a neutral
+-- one (seen on real sales), corrected by the invoices of my own sales when they say otherwise (ns.LearnCut).
+ns.CUT, ns.NEUTRAL_CUT = 0.05, 0.15
 ns.UNDERCUT = 1              -- copper under the lowest price when we undercut
 ns.MAX_PRICE = 99999990000   -- 9 999 999 gold, in copper
 
@@ -671,14 +675,37 @@ function ns.DraftTotal(commodity, unitOrTotal, quantity)
     return unitOrTotal or 0
 end
 
--- The deposit is more than what the sale would bring in (after the 5 % cut).
-function ns.DepositTooHigh(deposit, total)
-    if not deposit or not total then return false end
-    return deposit > ns.NetProceeds(total)
+-- The cut of a house ("Horde", "Alliance", "Neutral" or nil), with what the invoices taught.
+function ns.CutOf(house, learned)
+    return house and learned and tonumber(learned[house]) or house == "Neutral" and ns.NEUTRAL_CUT or ns.CUT
 end
 
-function ns.NetProceeds(total)
-    return math.floor((total or 0) * ns.AFTER_CUT)
+-- The house where an auction was posted, kept until its mail comes.
+function ns.KeepHouse(state, auctionID, house, now)
+    state.houses = state.houses or {}
+    for id, h in pairs(state.houses) do if now - (h.time or 0) > 40 * 86400 then state.houses[id] = nil end end
+    if house and auctionID then state.houses[tostring(auctionID)] = { house = house, time = now } end
+end
+
+-- An invoice of one of my sales: its cut is the one of the house where the auction was posted. Small sales are
+-- left out, their cut is rounded to a copper.
+function ns.LearnCut(state, learned, auctionID, total, cut)
+    local h = state.houses and auctionID and state.houses[tostring(auctionID)]
+    if not h or not cut or (total or 0) < 1000 then return nil end
+    local rate = math.floor(cut / total * 200 + 0.5) / 200
+    if rate < 0 or rate > 0.5 then return nil end
+    learned[h.house] = rate
+    return h.house, rate
+end
+
+-- The deposit is more than what the sale would bring in (after the cut).
+function ns.DepositTooHigh(deposit, total, cut)
+    if not deposit or not total then return false end
+    return deposit > ns.NetProceeds(total, cut)
+end
+
+function ns.NetProceeds(total, cut)
+    return math.floor((total or 0) * (1 - (cut or ns.CUT)) + 0.0001)
 end
 
 -- ------------------------------------------------------------ search terms with filters
