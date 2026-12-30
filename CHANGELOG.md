@@ -1,4 +1,4 @@
-## FreeAuction 0.3.0 (not released yet)
+## FreeAuction 0.3.0
 
 - **My auctions checks the current prices**: opening the page, or pressing Refresh, asks the auction house for the price of each item you have listed. Before, the position came from your last scan, which could be hours old.
 - A new **Checked** column says when each price was read. An auction is marked Lowest or undercut only after its price was read during this visit; until then it says "Not checked".
