@@ -8,10 +8,10 @@ local ADDON, ns = ...
 -- results are full; a busy realm can need more than 60 pages, so the cap is high. A scan stopped by
 -- the cap is partial and says so.
 local MAX_PAGES = 500
-local WATCHDOG = 90           -- seconds without an answer before the scan stops (partial)
-local PAGE_DELAY = 0.5        -- pause between two pages
+local WATCHDOG = 30           -- seconds without an answer before the scan stops (partial)
 
 ns.ahOpen = false
+ns.ahOpenedAt = nil           -- when the auction house was opened
 ns.scanning = false
 ns.scanStatus = nil           -- text shown by the window
 
@@ -35,12 +35,17 @@ local function Progress()
     return ("Scanning: %d items read, page %d, about %d %% (estimate from the previous scan, %d items)"):format(n, scan.pages, pct, scan.prevCount)
 end
 
--- commodity or not, from the item key (false when the game cannot tell)
+-- commodity or not, from the item key (nil when the game has not loaded the item: the kind known before is kept)
 local function IsCommodity(itemKey)
-    if not (C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo) then return false end
+    if not (C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo) then return nil end
     local ok, info = pcall(C_AuctionHouse.GetItemKeyInfo, itemKey)
-    return ok and type(info) == "table" and info.isCommodity == true
+    if ok and type(info) == "table" then return info.isCommodity == true end
+    local record = ns.RealmRecord()
+    local it = record and record.items and record.items[itemKey.itemID]
+    if it then return it.commodity end
+    return nil
 end
+ns.IsCommodity = IsCommodity
 
 local function SetEvents(on)
     local events = {
@@ -77,8 +82,17 @@ local function Finish(partial, reason)
     ns.Print(msg)
 end
 
+-- A scan the game stops answering must not stay open for ever. Started again for each page.
+local function Watch()
+    local s, token = scan, {}
+    s.token = token
+    C_Timer.After(WATCHDOG, function()
+        if scan == s and s.token == token then Finish(true, "no answer from the game") end
+    end)
+end
+
 local function RequestNext()
-    if not scan then return end
+    if not scan or scan.waiting then return end
     if scan.pages >= MAX_PAGES then return Finish(true, "page limit reached") end
     if not C_AuctionHouse.IsThrottledMessageSystemReady() then
         -- the game will say when it is ready again (AUCTION_HOUSE_THROTTLED_SYSTEM_READY)
@@ -87,14 +101,16 @@ local function RequestNext()
     scan.pages = scan.pages + 1
     scan.waiting = true
     Status(Progress())
+    Watch()
     C_AuctionHouse.RequestMoreBrowseResults()
 end
 
 local function AfterPage()
     if not scan then return end
     if C_AuctionHouse.HasFullBrowseResults() then return Finish(false) end
+    -- the next page leaves at once when the game is ready, else on AUCTION_HOUSE_THROTTLED_SYSTEM_READY
     scan.waiting = false
-    C_Timer.After(PAGE_DELAY, RequestNext)
+    RequestNext()
 end
 
 frame:SetScript("OnEvent", function(_, event, ...)
@@ -117,7 +133,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
     elseif event == "AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED" then
         Finish(true, "query refused by the game")
     elseif event == "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" then
-        if scan.waiting == false then RequestNext() end
+        RequestNext()
     end
 end)
 
@@ -130,7 +146,7 @@ function ns.StartScan()
         ns.Print("the auction house API is not available on this client.")
         return false
     end
-    if not C_AuctionHouse.IsThrottledMessageSystemReady() then
+    if not C_AuctionHouse.IsThrottledMessageSystemReady() or ns.CheckBusy() then
         ns.Print("the auction house is busy, try again in a moment.")
         return false
     end
@@ -141,13 +157,8 @@ function ns.StartScan()
     ns.scanning = true
     SetEvents(true)
     Status("Scanning...")
+    Watch()
     C_AuctionHouse.SendBrowseQuery({ searchString = "", sorts = {}, filters = {}, itemClassFilters = {} })
-
-    -- a scan that the game never answers must not stay open forever
-    local id = scan
-    C_Timer.After(WATCHDOG, function()
-        if scan == id then Finish(true, "no answer from the game") end
-    end)
     return true
 end
 
@@ -161,5 +172,6 @@ showFrame:RegisterEvent("AUCTION_HOUSE_SHOW")
 showFrame:RegisterEvent("AUCTION_HOUSE_CLOSED")
 showFrame:SetScript("OnEvent", function(_, event)
     ns.ahOpen = (event == "AUCTION_HOUSE_SHOW")
+    if ns.ahOpen then ns.ahOpenedAt = time() end
     if ns.OnChanged then ns.OnChanged() end
 end)

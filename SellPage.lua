@@ -20,7 +20,7 @@ local function Say(text, kind) ns.Say("sell", text, kind) end
 
 local SellItems = ns.API.SellRows
 
--- The draft of an item. Until the player types a price or the market is read, it follows the last scan; until a
+-- The draft of an item. Until the player types a price or the market is read, it follows the last price read; until a
 -- quantity is chosen, it follows the bags.
 local function Draft(r)
     local d = ns.GetDraft(r)
@@ -406,7 +406,7 @@ local function Build(p)
         { label = "Item", flex = true, kind = "item" },
         { label = "Qty", w = 34, right = true },
         { label = "Planned price", w = 96, right = true, kind = "money" },
-        { label = "Last scan", w = 96, right = true, kind = "money", drop = true },
+        { label = "Lowest price", w = 96, right = true, kind = "money", drop = true },
         { label = "State", w = 60, kind = "state" },
     })
     ui.list:SetAllPoints(list.body)

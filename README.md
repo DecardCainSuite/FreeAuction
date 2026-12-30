@@ -14,7 +14,7 @@
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_4.png" alt="Post your bags, item by item"><br><b>Post your bags, item by item</b><br><sub>Each item opens with its price ready: click Post or Skip.</sub></td>
-<td width="50%" valign="top"><img src="curseforge/images/fauc_5.png" alt="Know when you are undercut"><br><b>Know when you are undercut</b><br><sub>Your auctions next to the lowest price of your last scan.</sub></td>
+<td width="50%" valign="top"><img src="curseforge/images/fauc_5.png" alt="Know when you are undercut"><br><b>Know when you are undercut</b><br><sub>Your auctions next to the current lowest price.</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_6.png" alt="What you sold, day by day"><br><b>What you sold, day by day</b><br><sub>Totals, a chart per day and every operation, for each character.</sub></td>
@@ -44,7 +44,7 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 
 ## My auctions
 
-- Your running auctions against the lowest price of your last scan, with the gap in percent.
+- Your running auctions against the current lowest price, read when you open the page and when you press Refresh. Each row says when its price was read, and only a price read during this visit counts as an undercut.
 - Show only the undercut ones, and cancel an auction from the same page.
 
 ## Sales
@@ -55,12 +55,12 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 ## Scan and tooltips
 
 - Press **Scan now** with the auction house open. Nothing scans on its own.
-- Item tooltips then show the lowest scanned price and its age. A tooltip never sends a request to the auction house.
-- The Scan page also shows what your bags are worth at the scanned prices.
+- Item tooltips then show the lowest known price and its age. Every search you make also updates the prices it reads, without a new scan. A tooltip never sends a request to the auction house.
+- The Scan page also shows what your bags are worth at the known prices.
 
 ## Low-price warning
 
-- Posting below a share of the lowest scanned price prints a warning, with an optional sound. The default is 80 %, and you can set it in Options.
+- Posting below a share of the lowest known price prints a warning, with an optional sound. The default is 80 %, and you can set it in Options.
 - It is only a warning: the posting is never blocked or changed.
 
 ## Commands

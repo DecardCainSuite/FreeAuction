@@ -20,26 +20,92 @@ function ns.SummaryPrice(entry)
     return id, price, tonumber(entry.totalQuantity) or 0
 end
 
--- Result of one scan (not stored yet): array of { entry = summary, commodity = bool }.
--- Several item keys can share an itemID (different level or suffix): the lowest price wins.
+-- The auction house gives one row per variant of an item: a piece of gear can be listed at several item levels and
+-- with several suffixes ("of the Bear"). "level:suffix", "0:0" for everything else.
+function ns.VariantOf(itemKey)
+    return (tonumber(itemKey.itemLevel) or 0) .. ":" .. (tonumber(itemKey.itemSuffix) or 0)
+end
+-- The same item and variant, as one text.
+function ns.KeyText(itemKey) return itemKey.itemID .. ":" .. ns.VariantOf(itemKey) end
+
+-- A record: { scanAt, partialAt, count, items }. An item: { price, qty, t (when it was read), commodity, partial },
+--   k     its variant when only one is known and it is not "0:0"
+--   keys  its variants when several are known: { [variant] = { price, qty, t } }; price, qty and t are then those of
+--         the cheapest one. "?" is a price kept from before the variants were told apart.
+--   s, st its price and time in the last complete scan, once a later search has replaced them
+--
+-- Notes the lowest price the auction house has just given for one variant. The other variants keep their own price
+-- and age: a search that shows only the dearest variant never raises the price of the item.
+-- commodity: nil when the game has not said it yet.
+function ns.ObservePrice(record, itemID, variant, price, qty, commodity, now)
+    local it = record.items[itemID]
+    if commodity == nil and it then commodity = it.commodity end
+    if commodity then variant = "0:0" end
+    if not it then
+        record.items[itemID] = { price = price, qty = qty, t = now, commodity = commodity and true or false,
+                                 k = variant ~= "0:0" and variant or nil, partial = variant ~= "0:0" }
+        record.count = (record.count or 0) + 1
+        return
+    end
+    if record.scanAt and it.t == record.scanAt and not it.st then it.s, it.st = it.price, it.t end
+    it.commodity = commodity and true or false
+    if commodity or not it.keys and (it.k or "0:0") == variant then
+        it.price, it.qty, it.t, it.keys = price, qty, now, nil
+        if variant == "0:0" then it.k, it.partial = nil, false end
+        return
+    end
+    local keys = it.keys or { [it.k or "?"] = { it.price, it.qty, it.t } }
+    keys[variant] = { price, qty, now }
+    if keys["?"] and keys["?"][1] >= price then keys["?"] = nil end
+    ns.PickVariant(it, keys)
+end
+
+-- Puts the cheapest of the variants in front.
+function ns.PickVariant(it, keys)
+    local low, first, n
+    for v, e in pairs(keys) do
+        n = (n or 0) + 1
+        first = v
+        if not low or e[1] < low[1] then low = e end
+    end
+    it.price, it.qty, it.t = low[1], low[2], low[3]
+    if n == 1 and first ~= "?" then it.keys, it.k = nil, first ~= "0:0" and first or nil
+    else it.keys, it.k = keys, nil end
+end
+
+-- Nobody sells this variant any more: it no longer counts in the lowest price. The only price known of an item is
+-- kept, with its age.
+function ns.ForgetVariant(record, itemID, variant)
+    local it = record.items[itemID]
+    if not it or not it.keys or not it.keys[variant] then return end
+    local others = false
+    for v in pairs(it.keys) do if v ~= variant then others = true end end
+    if not others then return end
+    it.keys[variant] = nil
+    ns.PickVariant(it, it.keys)
+end
+
+-- Result of one scan (not stored yet): array of { entry = summary, commodity = bool or nil }.
+-- The lowest price of each variant is kept, and the item shows the lowest of them all.
 -- Every item keeps the time it was read and whether the scan was partial.
 -- Returns the scan and the number of entries without a price.
 function ns.BuildPriceRecord(entries, now, partial)
-    local items, noPrice, count = {}, 0, 0
+    local scan, noPrice, seen = { at = now, partial = partial and true or false, items = {}, count = 0 }, 0, {}
     for _, e in ipairs(entries) do
         local id, price, qty = ns.SummaryPrice(e.entry)
         if id then
-            local cur = items[id]
-            if not cur then count = count + 1 end
-            if not cur or price < cur.price then
-                items[id] = { price = price, qty = qty, commodity = e.commodity and true or false,
-                              t = now, partial = partial and true or false }
+            local variant = e.commodity and "0:0" or ns.VariantOf(e.entry.itemKey)
+            local text = id .. ":" .. variant
+            if not seen[text] or price < seen[text] then
+                seen[text] = price
+                ns.ObservePrice(scan, id, variant, price, qty, e.commodity, now)
             end
         else
             noPrice = noPrice + 1
         end
     end
-    return { at = now, partial = partial and true or false, items = items, count = count }, noPrice
+    for _, it in pairs(scan.items) do it.partial = scan.partial end
+    return scan, noPrice
 end
 
 -- Stores a scan into the realm record (returns the new record).
@@ -52,20 +118,44 @@ function ns.MergePriceRecord(old, scan)
                  partialAt = scan.partial and scan.at or (old and old.partialAt) or nil,
                  items = scan.items, count = scan.count }
     end
-    local items, count = {}, 0
-    for id, it in pairs(old.items or {}) do items[id] = it end
-    for id, it in pairs(scan.items) do items[id] = it end
-    for _ in pairs(items) do count = count + 1 end
-    return { scanAt = old.scanAt, partialAt = scan.at, items = items, count = count }
+    old.items = old.items or {}
+    for id, it in pairs(scan.items) do
+        local known = old.items[id] ~= nil
+        for v, e in pairs(it.keys or { [it.k or "0:0"] = { it.price, it.qty, it.t } }) do
+            ns.ObservePrice(old, id, v, e[1], e[2], it.commodity or nil, e[3])
+        end
+        if not known then old.items[id].partial = true end
+    end
+    old.partialAt = scan.at
+    return old
 end
 
 -- Lowest known price of an item: price, age in seconds of that price, commodity flag,
--- and whether the scan that read it was partial.
-function ns.LookupPrice(record, itemID, now)
+-- and whether another variant may be cheaper (read in a partial scan or a search only).
+-- variant: the price of this variant only; nil when it was never read.
+function ns.LookupPrice(record, itemID, now, variant)
     if type(record) ~= "table" or not itemID then return nil end
     local it = record.items and record.items[itemID]
     if not it then return nil end
+    if variant and not it.commodity then
+        if it.keys then
+            local e = it.keys[variant]
+            if not e then return nil end
+            return e[1], (now or 0) - e[3], false, false
+        elseif it.k and it.k ~= variant then
+            return nil
+        end
+    end
     return it.price, (now or 0) - (it.t or 0), it.commodity, it.partial
+end
+
+-- The price of an item in the last complete scan and its age, whatever was read since. nil when it was not in it.
+function ns.ScanPrice(record, itemID, now)
+    local it = type(record) == "table" and record.items and record.items[itemID]
+    if not it then return nil end
+    if it.st then return it.s, (now or 0) - it.st end
+    if it.t == record.scanAt then return it.price, (now or 0) - it.t end
+    return nil
 end
 
 -- "2 h ago" style age, for a number of seconds.

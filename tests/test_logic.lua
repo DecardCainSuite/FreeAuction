@@ -48,7 +48,7 @@ local interrupted = ns.BuildPriceRecord({ { entry = { itemKey = { itemID = 300 }
 local merged = ns.MergePriceRecord(replaced, interrupted)
 eq("merge: partial does not bring back dropped items", merged.items[100], nil)
 eq("merge: partial updates reached item", merged.items[300].price, 700)
-eq("merge: partial item flagged", merged.items[300].partial, true)
+eq("merge: the price of an item reached is a current one", merged.items[300].partial, false)
 eq("merge: complete scan time kept", merged.scanAt, NOW + 100)
 eq("merge: partial time recorded", merged.partialAt, NOW + 200)
 local empty = ns.BuildPriceRecord({}, NOW + 300, true)

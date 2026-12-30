@@ -176,8 +176,18 @@ SCENES = {
             local k = ({ 1, 1.18, 0.98, 2.4 })[i % 4 + 1]
             FAKE.owned[i] = { auctionID = 100 + i, itemKey = { itemID = t[1] }, quantity = t[6], buyoutAmount = math.floor((t[7] or 5000) * k), timeLeftSeconds = i * 2900, status = i == 5 and 1 or 0 }
         end
+        ns.sell.waiting = nil
+        for _, it in pairs(ns.RealmRecord().items) do it.t = FAKE.now - 3600 end
         FAKE.fire("OWNED_AUCTIONS_UPDATED"); Row(818)
     end },
+    { "mine-4-checked", function()
+        local rows = {}
+        for i, a in ipairs(FAKE.owned) do
+            rows[i] = { itemKey = a.itemKey, minPrice = i % 3 == 0 and a.buyoutAmount or math.floor(a.buyoutAmount * 0.83), totalQuantity = 3 }
+        end
+        FAKE.ahList = rows; FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"); Row(818)
+    end },
+    { "mine-5-undercut", function() Press(function(f) return f.label and (f.label.text or ""):find("Undercut (", 1, true) end, "undercut") end },
     { "sales-1-empty", function() ns.AHSelect("sales") end },
     { "sales-2-filled", function()
         local c = ns.CharState(); c.sales, c.purchases = {}, {}

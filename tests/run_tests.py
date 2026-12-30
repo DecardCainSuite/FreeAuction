@@ -12,7 +12,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 
 # Pure-logic files, loaded in this order, as the .toc would load them.
-SOURCES = ["Logic.lua", "Core.lua", "Api.lua", "Scan.lua", "Sales.lua", "Guard.lua", "Sell.lua", "Shopping.lua", "Tooltip.lua"]
+SOURCES = ["Logic.lua", "Core.lua", "Api.lua", "Prices.lua", "Scan.lua", "Sales.lua", "Guard.lua", "Sell.lua", "Shopping.lua", "Undercut.lua", "Tooltip.lua"]
 
 rt = LuaRuntime(unpack_returned_tuples=True)
 lua = rt.globals()
@@ -30,7 +30,7 @@ for name in SOURCES:
 
 lua.ns = ns
 ok = True
-for test in ["test_logic.lua", "test_client.lua", "test_v02.lua", "test_flows.lua"]:
+for test in ["test_logic.lua", "test_client.lua", "test_v02.lua", "test_flows.lua", "test_prices.lua"]:
     path = os.path.join(HERE, test)
     with open(path, encoding="utf-8") as fh:
         code = fh.read()

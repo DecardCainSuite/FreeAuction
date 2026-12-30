@@ -126,7 +126,7 @@ local function BuildHub()
     local c = kit:Column(hubPages.options)
     local function P() return ns.P() end
     c:Section("Low-price warning")
-    c:Hint("When you post an item below this share of the lowest price of the last scan, a warning is printed. It never blocks the posting.", true)
+    c:Hint("When you post an item below this share of the lowest price known, a warning is printed. It never blocks the posting.", true)
     c:Slider("Threshold (% of the lowest price)", function() return P().threshold end,
         function(v) P().threshold = math.floor(v); kit:Refresh() end,
         { lo = 50, hi = 100, step = 1, min = 1, max = 100 })
@@ -134,7 +134,7 @@ local function BuildHub()
     c:Switch("Sound with the warning", function() return P().sound end, function(v) P().sound = v; kit:Refresh() end)
     c:Switch("Warn when the deposit is above the net proceeds", function() return P().depWarn end, function(v) P().depWarn = v; kit:Refresh() end)
     c:Section("Tooltips")
-    c:Hint("The lowest price of the last scan appears at the end of an item tooltip, with the age of the scan. Nothing is sent to the auction house for it.", true)
+    c:Hint("The last price read, by a scan or by a search, appears at the end of an item tooltip with its age. Nothing is sent to the auction house for it.", true)
 
     kit:ProfilesPage(hubPages.profiles, { mgr = function() return ns.profiles end, title = "FreeAuction" })
 

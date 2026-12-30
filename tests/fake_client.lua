@@ -200,3 +200,10 @@ C_AuctionHouse.GetItemKeyInfo = function(key) return { isCommodity = key.itemID 
 local DEPOSITS = { 1, 7, 22 }
 C_AuctionHouse.CalculateCommodityDeposit = function(itemID, duration, qty) return (FAKE.deposit or DEPOSITS[Rank(duration)]) * qty end
 C_AuctionHouse.CalculateItemDeposit = function(loc, duration, qty) return FAKE.deposit or DEPOSITS[Rank(duration)] end
+-- several items in one request (WaylaidCost on Forever); the offers read are all there, cheapest first
+C_AuctionHouse.SearchForItemKeys = Count("SearchForItemKeys", function(keys, sorts)
+    assert(type(sorts) == "table" and #keys <= 50, "50 keys at most, with a table of sorts")
+    FAKE.calls.lastKeys = keys
+end)
+C_AuctionHouse.HasFullItemSearchResults = function() return FAKE.listingsFull ~= false end
+C_AuctionHouse.HasSearchResults = function() return FAKE.noResults ~= true end

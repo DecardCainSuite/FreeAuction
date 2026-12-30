@@ -21,11 +21,13 @@ Libs\LibAHTab-1-0\LibAHTab.lua
 Logic.lua
 Core.lua
 Api.lua
+Prices.lua
 Scan.lua
 Sales.lua
 Guard.lua
 Sell.lua
 Shopping.lua
+Undercut.lua
 Tooltip.lua
 AHView.lua
 UI.lua

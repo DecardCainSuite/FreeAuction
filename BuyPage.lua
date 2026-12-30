@@ -279,7 +279,7 @@ end
 
 -- A price against the lowest price of the last scan: { text, colour }, and a number to sort by.
 local function ScanGap(itemID, price)
-    local low = itemID and ns.LookupPrice(ns.RealmRecord(), itemID, time())
+    local low = itemID and ns.ScanPrice(ns.RealmRecord(), itemID, time())
     if not low then return nil, 1e9 end
     if not price or price <= 0 then return nil, 1e9 end
     local pct = (price - low) / low * 100
@@ -373,7 +373,7 @@ local function RenderOffers()
     ui.offers:Set(rows, not o.offers and { "Reading the offers...", nil, "search" }
         or { "No offer right now", "They may just have been sold. Go back and search again.", "tag" })
 
-    local low, age = ns.LookupPrice(ns.RealmRecord(), r.itemID, time())
+    local low, age = ns.ScanPrice(ns.RealmRecord(), r.itemID, time())
     local p = Pending()
     ui.form:SetShown(p == nil)
     ui.confirm:SetShown(p ~= nil)

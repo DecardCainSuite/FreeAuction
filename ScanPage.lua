@@ -48,7 +48,7 @@ local function Render()
         if low then total = total + low * e.qty else without = without + 1 end
         rows[#rows + 1] = { cells = { { name = e.name, itemID = id }, e.qty, low or "Not seen", low and low * e.qty or "-" },
             sort = { [3] = low or -1, [4] = low and low * e.qty or -1 }, worth = low and low * e.qty or -1, itemID = id,
-            tip = partial and { "Price from a partial scan" } or nil }
+            tip = partial and { "Not from a complete scan: another variant may be cheaper" } or nil }
     end
     table.sort(rows, function(a, b)
         if a.worth ~= b.worth then return a.worth > b.worth end
@@ -68,7 +68,7 @@ local function Build(p)
     text:SetPoint("TOPLEFT", b, "TOPLEFT", 10, -10)
     text:SetPoint("TOPRIGHT", b, "TOPRIGHT", -320, -10)
     text:SetWordWrap(true)
-    text:SetText("Reads the lowest price of every item. Tooltips, planned prices and undercut checks use it. Nothing is scanned without your click.")
+    text:SetText("Reads the lowest price of every item, for tooltips and planned prices. Every search then keeps the prices it sees up to date. Nothing is scanned without your click.")
     ui.go = V.Button(b, "Scan now", 104, 28, function()
         if ns.scanning then ns.StopScan() else ns.StartScan() end
         ns.RefreshPage()
@@ -90,7 +90,7 @@ local function Build(p)
         ui.tiles[i] = t
     end
 
-    local worth = V.Panel(p, "Your bags at the scanned prices")
+    local worth = V.Panel(p, "Your bags at the known prices")
     worth:SetPoint("TOPLEFT", card, "BOTTOMLEFT", 0, -8)
     worth:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", 0, 0)
     ui.worth = worth

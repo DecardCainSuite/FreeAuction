@@ -51,7 +51,7 @@ function ns.SearchFor(term, done, private)
     if why then return done(false, why) end
     if ns.scanning then return done(false, "A scan is running: the search waits for it to finish.") end
     if ns.shop.searching then return done(false, "A search is already running.") end
-    if ns.API.Throttled() then return ns.API.Defer(function() return ns.SearchFor(term, done, private) end, done) end
+    if ns.API.Throttled() or ns.CheckBusy() then return ns.API.Defer(function() return ns.SearchFor(term, done, private) end, done) end
     local query, bad = ns.API.BrowseQuery(filter)
     if not query then return done(false, bad) end
     local ok, err = ns.API.Search(query)
@@ -247,7 +247,7 @@ local function SameKey(a, b)
 end
 
 -- The single auctions of the last ITEM search for this key. Our own auctions are marked and cannot be bought.
-local function ReadListings(itemKey, commodity)
+function ns.ReadListings(itemKey, commodity)
     local out = {}
     if commodity then
         -- a commodity: one row per price, with the units offered at it (read as in Sales.lua and Auctionator)
@@ -266,7 +266,7 @@ local function ReadListings(itemKey, commodity)
     for i = 1, n do
         local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, i)
         if type(info) == "table" and info.auctionID and info.buyoutAmount then
-            out[#out + 1] = { auctionID = info.auctionID, price = info.buyoutAmount, qty = info.quantity or 1,
+            out[#out + 1] = { auctionID = info.auctionID, price = info.buyoutAmount, qty = info.quantity or 1, key = info.itemKey,
                               mine = (info.containsOwnerItem or info.containsAccountItem) and true or false }
         end
     end
@@ -326,7 +326,7 @@ function ns.BuyListing(pick, done)
     done = done or function() end
     if not pick or not pick.key or not pick.auctionID or not pick.price then return done(false, "No listing chosen.") end
     local found
-    for _, r in ipairs(ReadListings(pick.key)) do
+    for _, r in ipairs(ns.ReadListings(pick.key)) do
         if r.auctionID == pick.auctionID then found = r end
     end
     if not found or found.mine then
@@ -389,7 +389,7 @@ frame:SetScript("OnEvent", function(_, event, ...)
             return
         end
         ns.shop.listing = nil
-        local ok, rows = pcall(ReadListings, s.key, s.commodity)
+        local ok, rows = pcall(ns.ReadListings, s.key, s.commodity)
         if not ok then return s.done(false, "Reading the listings failed: " .. tostring(rows)) end
         s.done(true, rows)
         return

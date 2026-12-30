@@ -425,7 +425,8 @@ truthy("purchase message shown", HasText(panel, "Purchase sent to the game"))
 
 -- ------------------------------------------------------------ my auctions
 ns.CharState().ownedAt = nil
-ns.SetRealmRecord(ns.RealmName(), { scanAt = time(), count = 1, items = { [2589] = { price = 100, qty = 5, commodity = true, t = time() } } })
+ns.SetRealmRecord(ns.RealmName(), { scanAt = time(), count = 1, items = { [2589] = { price = 100, qty = 5, commodity = true, t = time() - 7200 } } })
+FAKE.commodityRows[2589] = { { unitPrice = 90, quantity = 5 }, { unitPrice = 100, quantity = 20, numOwnerItems = 20 }, { unitPrice = 150, quantity = 20, numOwnerItems = 20 } }
 FAKE.owned = {
     { auctionID = 11, itemKey = { itemID = 2589 }, quantity = 20, buyoutAmount = 150, timeLeftSeconds = 7200, status = 0 },
     { auctionID = 12, itemKey = { itemID = 2589 }, quantity = 20, buyoutAmount = 100, timeLeftSeconds = 600, status = 0 },
@@ -436,8 +437,14 @@ local mine = ns.GetPages().mine
 truthy("read when the page is first shown", ns.sell.ownedWaiting ~= nil)
 FAKE.fire("OWNED_AUCTIONS_UPDATED")
 truthy("all counted", Button(mine, "All (3)") ~= nil)
+truthy("an old price says nothing of the position", Button(mine, "Undercut (0)") ~= nil and HasText(mine, "Not checked"))
+truthy("the check is shown on the rows", HasText(mine, "checking"))
+truthy("and under the page", HasText(panel, "Checking current prices: 0 of 1"))
+FAKE.commodityRows[2589][1].unitPrice = 100
+FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+truthy("the check is over", not HasText(mine, "checking") and HasText(mine, "now"))
 truthy("only the undercut one is counted, not the sold one", Button(mine, "Undercut (1)") ~= nil)
-truthy("price of one unit compared with the scan", HasText(mine, "+50 %"))
+truthy("price of one unit compared with the current price", HasText(mine, "+50 %"))
 truthy("sold auction marked", HasText(mine, "Sold"))
 eq("nothing to cancel yet", Button(mine, "Cancel auction").enabled, false)
 ClickRow(mine, function(d) return d.cells[3] == 170 end)
@@ -468,7 +475,7 @@ NoError("sales")
 ns.shop.searching, ns.shop.listing = nil, nil
 ns.AHSelect("scan")
 local scan = ns.GetPages().scan
-truthy("bags valued at the scan", HasText(scan, "Your bags at the scanned prices"))
+truthy("bags valued at the scan", HasText(scan, "Your bags at the known prices"))
 Press(scan, "Scan now")
 truthy("scan running", ns.scanning)
 Press(scan, "Stop")

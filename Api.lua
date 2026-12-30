@@ -32,6 +32,11 @@ API.CALLS = {
     { "ConfirmCommoditiesPurchase",   "Commodity purchase, at the price confirmed by the player (TSM, the game's own dialog)" },
     { "CancelCommoditiesPurchase",    "Commodity purchase given up (the game's own dialog)" },
     { "GetQuoteDurationRemaining",    "Commodity purchase, time left on the price (TSM, the game's own dialog)" },
+    { "SendSearchQuery",              "Offers of one item (Auctionator, TSM)" },
+    { "SearchForItemKeys",            "Prices of up to 50 items in one request (WaylaidCost on Forever, TSM)" },
+    { "GetNumItemSearchResults",      "Offers of one item (Auctionator, TSM)" },
+    { "GetItemSearchResultInfo",      "Offers of one item (Auctionator, TSM)" },
+    { "HasFullItemSearchResults",     "Offers listed by another window: all there or not (WaylaidCost, TSM)" },
     { "GetAuctionInfoByID",           "Bid or buyout, read before it is placed (FreeAuction)" },
     { "GetNumCommoditySearchResults", "Commodity cost (FreeAuction)" },
     { "GetCommoditySearchResultInfo", "Commodity cost (FreeAuction)" },
@@ -89,7 +94,8 @@ function API.Defer(again, done)
     local tries = 0
     local function step()
         tries = tries + 1
-        if not API.Throttled() then return again() end
+        -- a price check on its way answers with the same event as a search: it is waited for
+        if not API.Throttled() and not ns.CheckBusy() then return again() end
         if tries >= 20 then return done(false, "The auction house stayed busy for 10 seconds. Try again.") end
         C_Timer.After(0.5, step)
     end
@@ -246,7 +252,10 @@ function API.OwnedList()
         local info = C_AuctionHouse.GetOwnedAuctionInfo(i)
         if info and info.auctionID and info.itemKey and info.itemKey.itemID then
             local itemID = info.itemKey.itemID
+            local k = info.itemKey
             out[#out + 1] = { auctionID = info.auctionID, itemID = itemID,
+                              key = { itemID = itemID, itemLevel = k.itemLevel or 0, itemSuffix = k.itemSuffix or 0,
+                                      battlePetSpeciesID = k.battlePetSpeciesID or 0 },
                               name = (C_Item and C_Item.GetItemInfo and select(1, C_Item.GetItemInfo(itemID))) or ("Item " .. itemID),
                               quantity = info.quantity or 1, buyout = info.buyoutAmount, bid = info.bidAmount,
                               timeLeft = info.timeLeftSeconds, status = info.status }
@@ -357,6 +366,16 @@ function API.SearchItem(itemKey)
     return true
 end
 
+-- The lowest price of several items in one request (50 at most, as WaylaidCost sends on Forever). The answer comes as
+-- AUCTION_HOUSE_BROWSE_RESULTS_UPDATED, one row per item, like a search.
+API.MAX_KEYS = 50
+function API.SearchKeys(itemKeys)
+    if not API.Has("SearchForItemKeys") then return false, "SearchForItemKeys is not available on this client." end
+    local ok, err = Try(C_AuctionHouse.SearchForItemKeys, itemKeys, {})
+    if not ok then return false, "Price check refused by the game: " .. tostring(err) end
+    return true
+end
+
 -- Buys one single auction (equipment) at its buyout price: the call Auctionator uses (PlaceBid).
 function API.PlaceBid(auctionID, price)
     if not API.Has("PlaceBid") then return false, "PlaceBid is not available on this client." end
@@ -412,6 +431,7 @@ function API.Diagnose(db, say)
     say(("bags: %d postable items (%d commodities, %d equipment, %d unknown status), %d refused by the game"):format(#bags, com, eq, #bags - com - eq, refused))
     local state = ns.CharState()
     say(("tracked auctions: %d · sales: %d"):format(#(state.owned or {}), #(state.sales or {})))
+    if ns.DiagnosePrices then ns.DiagnosePrices(say) end
     say("last actions:")
     local acts = db.actions or {}
     for i = math.max(1, #acts - 9), #acts do

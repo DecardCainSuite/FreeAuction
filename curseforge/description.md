@@ -13,7 +13,7 @@
 2. `images/fauc_2.png` — **Buy from your shopping lists** — Search a whole list in one click and compare every offer with your last scan.
 3. `images/fauc_3.png` — **Filters that stay with the search** — Category, rarity, level, price and more, saved in your shopping lists.
 4. `images/fauc_4.png` — **Post your bags, item by item** — Each item opens with its price ready: click Post or Skip.
-5. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the lowest price of your last scan.
+5. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the current lowest price.
 6. `images/fauc_6.png` — **What you sold, day by day** — Totals, a chart per day and every operation, for each character.
 7. `images/fauc_7.png` — **Scan once, see prices anywhere** — The lowest scanned price in item tooltips, and what your bags are worth.
 8. `images/fauc_8.png` — **Your sales chart, anywhere** — Open it with /fah away from the auction house, or in Free Hub.
@@ -43,7 +43,7 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 
 ## My auctions
 
-- Your running auctions against the lowest price of your last scan, with the gap in percent.
+- Your running auctions against the current lowest price, read when you open the page and when you press Refresh. Each row says when its price was read, and only a price read during this visit counts as an undercut.
 - Show only the undercut ones, and cancel an auction from the same page.
 
 ## Sales
@@ -54,12 +54,12 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 ## Scan and tooltips
 
 - Press **Scan now** with the auction house open. Nothing scans on its own.
-- Item tooltips then show the lowest scanned price and its age. A tooltip never sends a request to the auction house.
-- The Scan page also shows what your bags are worth at the scanned prices.
+- Item tooltips then show the lowest known price and its age. Every search you make also updates the prices it reads, without a new scan. A tooltip never sends a request to the auction house.
+- The Scan page also shows what your bags are worth at the known prices.
 
 ## Low-price warning
 
-- Posting below a share of the lowest scanned price prints a warning, with an optional sound. The default is 80 %, and you can set it in Options.
+- Posting below a share of the lowest known price prints a warning, with an optional sound. The default is 80 %, and you can set it in Options.
 - It is only a warning: the posting is never blocked or changed.
 
 ## Commands

@@ -38,7 +38,7 @@ end
 -- Drafts: the values the window shows for each item of the bags, kept until the window closes.
 ns.drafts = ns.drafts or {}
 
--- Values proposed for an item: one copper under the lowest scanned price, 8 hours, all the units of the bags.
+-- Values proposed for an item: one copper under the lowest price known, 8 hours, all the units of the bags.
 function ns.DefaultQty(row)
     if not row.commodity then return 1 end
     local total = row.total or row.count
@@ -274,6 +274,7 @@ local function OnGone(auctionID, reason)
         for i = #state.owned, 1, -1 do
             if state.owned[i].auctionID == auctionID then table.remove(state.owned, i) end
         end
+        if src and not ns.sell.ownedWaiting then ns.OwnedRead() end    -- its price may have been the lowest
     end
     if ns.sell.cancelling and ns.sell.cancelling.auctionID == auctionID then
         local c = ns.sell.cancelling
@@ -304,6 +305,7 @@ frame:SetScript("OnEvent", function(_, event, a1, a2, a3)
             ns.sell.ownedWaiting = nil          -- the answer arrived: cancel the timeout
             state.owned = ns.API.OwnedList()
             state.ownedAt = time()
+            ns.OwnedRead()                      -- the prices of the new ones are to be checked (Undercut.lua)
             -- a posting waiting for its check: a new listing of the item confirms it
             local w = ns.sell.waiting
             if w and w.verifying and CountOwned(w.row.itemID) > w.before then

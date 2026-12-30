@@ -33,8 +33,7 @@ FAKE.ahList = {
 FAKE.ahFull = false
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 eq("waiting for the next page", ns.scanning, true)
-eq("next page after the delay", FAKE.runTimer(0.5), true)
-eq("next page requested", FAKE.more, 1)
+eq("next page requested at once", FAKE.more, 1)
 
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_ADDED", { { itemKey = { itemID = 300 }, minPrice = 900, totalQuantity = 1 } })
 FAKE.ahFull = true
@@ -65,7 +64,7 @@ eq("failed scan keeps the prices it did not reach", rec.items[100].price, 250)
 -- ---------------------------------------------------------- scan: no answer from the game
 ns.StartScan()
 eq("scanning before the watchdog", ns.scanning, true)
-FAKE.runAllTimers(90)
+FAKE.runAllTimers(30)
 eq("watchdog stops the scan", ns.scanning, false)
 eq("watchdog recorded as partial", ns.RealmRecord("Test").partialAt, FAKE.now)
 

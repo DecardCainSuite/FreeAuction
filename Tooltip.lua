@@ -1,4 +1,4 @@
--- Free Auction - the last scanned auction price in item tooltips.
+-- Free Auction - the last known auction price in item tooltips.
 -- Read only: adds lines at the end of the tooltip, never a request to the auction house.
 
 local ADDON, ns = ...
@@ -26,8 +26,8 @@ local function AddPriceLines(tooltip, data)
     tooltip:AddLine(" ")
     local label = commodity and "Auction house (per unit)" or "Auction house (lowest)"
     tooltip:AddDoubleLine(label, ns.Money(price), 1, 0.54, 0.24, 1, 1, 1)
-    local line = "Scanned " .. ns.FormatAge(age)
-    if partial then line = line .. " · partial scan" end
+    local line = "Read " .. ns.FormatAge(age)
+    if partial then line = line .. " · not from a complete scan" end
     tooltip:AddLine(line, 0.7, 0.71, 0.75)
 end
 
