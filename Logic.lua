@@ -926,6 +926,68 @@ function ns.ShopEditTerm(list, index, term)
     return true
 end
 
+-- ------------------------------------------------------------ reagents copied from a Wowhead page
+
+-- Reads the reagents of a craft as a browser copies them. The quantity is the number in brackets after the name,
+-- 1 without it. The page also shows it on the icon: that number comes before the name, on its line, on a line of
+-- its own, stuck to the name, or not at all, and is left out.
+-- Returns items = { { name, qty, twice } } and bad = { "a line that is not an item" }. twice: the name came more
+-- than once (the list of the page was expanded), the first quantity is kept.
+function ns.ReadReagents(text)
+    local items, bad, byName, last = {}, {}, {}, nil
+    text = (text or ""):gsub("\r\n?", "\n"):gsub("\194\160", " "):gsub("\226\128\139", ""):gsub("|", "")
+    text = text:gsub("%[([^%[%]\n]+)%]%([^%s%)]*%)", "%1")                 -- [name](address)
+    text = text:gsub("[%+%-]?%s*Expand All", "\n"):gsub("[%+%-]?%s*Collapse All", "\n")
+    text = text:gsub("(%(%s*%d[%d,%.]*%s*%))", "%1\n")                    -- a quantity ends an item, even on one line
+    for raw in (text .. "\n"):gmatch("([^\n]*)\n") do
+        local line = Trim(raw:gsub("^%s*%d+%s*\t", ""):gsub("\t", " "))
+        line = Trim(line:gsub("^[Rr]eagents:?%s*x?%s*%d*", ""):gsub("^,", ""):gsub(",$", ""))
+        local name, n = line:match("^(.-)%s*%(%s*(%d[%d,%.]*)%s*%)$")
+        local qty = n and tonumber((n:gsub("[,%.]", ""))) or nil
+        name = Trim(name or line)
+        local icon, rest = name:match("^(%d+)%s*(%D.*)$")
+        -- "30 Pound Catfish" is a name: a number followed by a space goes only when it is the quantity
+        if icon and (tonumber(icon) == qty or name:find("^%d+[%a\128-\255]")) then name = rest end
+        if name == "" and qty then
+            if last and not last.sure then last.qty, last.sure = qty, true else bad[#bad + 1] = line end
+        elseif name:find("^%d*$") or name:find("^x%s*%d*$") then
+            -- nothing, the number of an icon, or the multiplier of the page
+        elseif qty == 0 or (qty or 1) > 99999 or #name > 60 or name:find("[%(%)%[%]:;\"]") or name:find("%.$") or name:find("//", 1, true)
+            or not name:find("[%a\128-\255]") then
+            bad[#bad + 1] = line
+            last = nil
+        elseif byName[name:lower()] then
+            byName[name:lower()].twice = true
+            last = nil
+        else
+            last = { name = name, qty = qty or 1, sure = qty ~= nil }
+            items[#items + 1], byName[name:lower()] = last, last
+        end
+    end
+    return items, bad
+end
+
+-- base, or "base 2", "base 3"... when a list has that name.
+function ns.FreeListName(shop, base)
+    local used = {}
+    for _, l in ipairs(shop.lists) do used[l.name] = true end
+    if not used[base] then return base end
+    local n = 2
+    while used[base .. " " .. n] do n = n + 1 end
+    return base .. " " .. n
+end
+
+-- A new list with these items, by their exact names. Returns the list, or nil and the reason.
+function ns.ShopImport(shop, name, items)
+    if #items == 0 then return nil, "No item to add." end
+    local list, why = ns.ShopAddList(shop, name)
+    if not list then return nil, why end
+    for _, it in ipairs(items) do
+        ns.ShopAddTerm(list, ns.MakeTerm({ name = it.name, exact = true, quantity = it.qty > 1 and it.qty or nil }))
+    end
+    return list
+end
+
 -- Most recent searches first, at most ten.
 function ns.ShopRemember(shop, term)
     if not term or term == "" then return end

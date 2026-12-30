@@ -326,6 +326,31 @@ Press(buy, "Cancel")
 Press(buy, "Results")
 NoError("filters")
 
+-- a list from the reagents of a Wowhead page
+local before = #ns.Shop().lists
+Press(buy, "New list from Wowhead")
+truthy("the window is open", HasText(buy, "Shopping list from Wowhead"))
+local area = Find(buy, function(x) return x.kind == "EditBox" and x.multiLine end)
+truthy("ready to paste", area:HasFocus())
+eq("nothing to create yet", Button(buy, "Create list").enabled, false)
+Type(area, "Large Radiant Shard (2)\n8\nDream Dust (8)\nTools: Rod\nBlue Sapphire")
+truthy("the line not read is shown", HasText(buy, "Not read: Tools: Rod") and HasText(buy, "3 items, 1 line not read"))
+PressTip(buy, "Leave this line out")
+truthy("and can be left out", not HasText(buy, "Not read") and HasText(buy, "3 items"))
+Type(Box(buy, "Name of the list"), "Swords")
+Press(buy, "Create list")
+truthy("a name already used is said", HasText(buy, "A list already has this name.") and #ns.Shop().lists == before)
+Type(Box(buy, "Name of the list"), "Boots")
+Press(buy, "Create list")
+local boots = ns.Shop().lists[before + 1]
+eq("the list is made", boots and boots.name, "Boots")
+eq("with its items", boots and #boots.terms, 3)
+truthy("the window is closed", not HasText(buy, "Shopping list from Wowhead"))
+truthy("quantity shown", HasText(buy, "Dream Dust") and HasText(buy, "x8"))
+ns.ShopDeleteList(ns.Shop(), boots)
+ns.RefreshPage()
+NoError("import")
+
 -- a commodity: quantity, the final price of the game, then a second click that buys
 local function Open(id)
     ClickRow(buy, function(d) return d.itemID == id end)

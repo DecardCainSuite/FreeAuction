@@ -298,7 +298,7 @@ local function ListRows(shop)
             for i, t in ipairs(l.terms) do
                 local current = editing and editing.list == l and editing.index == i
                 local name, words, want = Words(t)
-                rows[#rows + 1] = { text = name, qty = want, count = words ~= "" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
+                rows[#rows + 1] = { text = name, qty = want, count = words ~= "" and words ~= "exact name" and words or nil, tip = words ~= "" and name .. ": " .. words or nil,
                     selected = current, onClick = function() listSel = l; SearchSaved(t) end,
                     actions = {
                         { image = "pen", tip = "Change this search or its quantity", fn = function()
@@ -522,11 +522,20 @@ local function Build(p)
     ui.sides:SetPoint("RIGHT", left.head, "RIGHT", -4, 0)
     ui.tree = V.Tree(left.body)
     ui.tree:SetPoint("TOPLEFT", left.body, "TOPLEFT", 0, 0)
-    ui.tree:SetPoint("BOTTOMRIGHT", left.body, "BOTTOMRIGHT", 0, 37)
+    ui.tree:SetPoint("BOTTOMRIGHT", left.body, "BOTTOMRIGHT", 0, 67)
     ui.name = V.Input(left.body, 132, 24, { hint = "Name of a new list", onEnter = SaveName })
-    ui.name:SetPoint("BOTTOMLEFT", left.body, "BOTTOMLEFT", 6, 6)
+    ui.name:SetPoint("BOTTOMLEFT", left.body, "BOTTOMLEFT", 6, 36)
     ui.newList = V.Button(left.body, "New list", 64, 24, SaveName)
-    ui.newList:SetPoint("BOTTOMRIGHT", left.body, "BOTTOMRIGHT", -6, 6)
+    ui.newList:SetPoint("BOTTOMRIGHT", left.body, "BOTTOMRIGHT", -6, 36)
+    local import = ns.BuildImport(p, { done = function(list, n)
+        if editing then StopEditing() end
+        listSel, side, deleting = list, "lists", nil
+        Say(("List \"%s\" created with %d item%s. Its magnifying glass searches them all."):format(list.name, n, n == 1 and "" or "s"), "good")
+        Refresh()
+    end })
+    ui.import = V.Button(left.body, "New list from Wowhead", 202, 24, function() import:Open() end)
+    ui.import:SetPoint("BOTTOMLEFT", left.body, "BOTTOMLEFT", 6, 6)
+    ui.import.tip = "Paste the reagents of a craft, get a shopping list"
 
     -- right: the search bar
     local bar = V.Panel(p)

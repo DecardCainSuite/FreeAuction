@@ -113,6 +113,14 @@ SCENES = {
         Tip("Search the whole list")
         for i = 1, 3 do Answer() end
     end },
+    { "buy-2b-import", function() Label("New list from Wowhead") end },
+    { "buy-2c-pasted", function()
+        local function Area(f) return f.kind == "EditBox" and f.multiLine end
+        local box = Find(FreeAuctionAHPanel, Area)
+        box.text = "Large Radiant Shard (2)\n8  Dream Dust (8)\n2  Greater Nether Essence (2)\nBlue Sapphire\nTools: Runed Truesilver Rod"
+        box.scripts.OnTextChanged(box, true)
+    end },
+    { "buy-2d-created", function() Tip("Leave this line out"); Label("Create list") end },
     { "buy-3-loading", function() ns.SearchFor("Copper", function() end); ns.RefreshPage() end },
     { "buy-4-none", function() FAKE.ahList = {}; Answer() end },
     { "buy-5-commodity", function()

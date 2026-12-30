@@ -157,6 +157,49 @@ eq("wanted: a part of a name", ns.WantedOf({ bolt }, bolt), 20)
 eq("wanted: the exact name wins", ns.WantedOf({ { itemID = 1, fullName = "Linen Cloth", filter = fb }, lin }, lin), 20)
 eq("wanted: nothing asked", ns.WantedOf({ { itemID = 1, filter = { name = "x" } } }, { itemID = 1 }), nil)
 
+-- reagents copied from Wowhead: every way a browser or the game may give them
+local WANT = "Large Radiant Shard=2,Dream Dust=8,Greater Nether Essence=2,Blue Sapphire=1"
+local function Read(text)
+    local items, bad = ns.ReadReagents(text)
+    local out = {}
+    for _, it in ipairs(items) do out[#out + 1] = it.name .. "=" .. it.qty end
+    return table.concat(out, ","), #bad, items, bad
+end
+local NB = "\194\160"
+for what, text in pairs({
+    ["numbers on their own lines, as Wowhead gives them"] = "2\nLarge Radiant Shard" .. NB .. "(2)\n8\nDream Dust" .. NB .. "(8)\n2\nGreater Nether Essence" .. NB .. "(2)\nBlue Sapphire\n",
+    ["first number missing"] = "Large Radiant Shard (2)\n8\nDream Dust (8)\n2\nGreater Nether Essence (2)\nBlue Sapphire",
+    ["tabs"] = "2\tLarge Radiant Shard (2)\r\n8\tDream Dust (8)\r\n2\tGreater Nether Essence (2)\r\n\tBlue Sapphire",
+    ["line then tab"] = "2\n\tLarge Radiant Shard (2)\n8\n\tDream Dust (8)\n2\n\tGreater Nether Essence (2)\n\n\tBlue Sapphire",
+    ["tabs turned into spaces"] = "2 Large Radiant Shard (2)\n8    Dream Dust (8)\n2 Greater Nether Essence (2)\n Blue Sapphire",
+    ["tabs removed"] = "2Large Radiant Shard (2)\n8Dream Dust (8)\n2Greater Nether Essence (2)\nBlue Sapphire",
+    ["all on one line"] = "2 Large Radiant Shard (2) 8 Dream Dust (8) 2 Greater Nether Essence (2) Blue Sapphire",
+    ["links"] = "2\t[Large Radiant Shard](https://www.wowhead.com/forever/item=11178/large-radiant-shard) (2)\n8\t[Dream Dust](https://www.wowhead.com/forever/item=11176/dream-dust) (8)\n2\t[Greater Nether Essence](https://x.y/z) (2)\n\t[Blue Sapphire](https://x.y/z)",
+    ["the title and the buttons too"] = "Reagentsx\n2\nLarge Radiant Shard (2)\n8\nDream Dust (8)\n2\nGreater Nether Essence (2)\nBlue Sapphire\nExpand AllCollapse All",
+    ["title with its number"] = "Reagents x1\nLarge Radiant Shard (2)\nDream Dust (8)\nGreater Nether Essence (2)\nBlue Sapphire\n+ Expand All - Collapse All",
+    ["the tooltip"] = "Reagents:\n Large Radiant Shard (2), Dream Dust (8),\nGreater Nether Essence (2), Blue Sapphire",
+    ["quantity on the next line"] = "Large Radiant Shard\n(2)\nDream Dust\n(8)\nGreater Nether Essence\n(2)\nBlue Sapphire",
+}) do
+    local got, nbad = Read(text)
+    eq("reagents, " .. what, got, WANT)
+    eq("reagents, " .. what .. ": nothing unread", nbad, 0)
+end
+eq("a name that starts with a number", (Read("30 Pound Catfish\n5\t30 Pound Catfish of Doom (5)")), "30 Pound Catfish=1,30 Pound Catfish of Doom=5")
+eq("a large quantity", (Read("Wool Cloth (1,200)")), "Wool Cloth=1200")
+local got, nbad, ritems, rbad = Read("Dream Dust (8)\nTools: Runed Truesilver Rod\n???\nWool Cloth (many)\nDream Dust (3)\nSilk Cloth (0)")
+eq("only the items", got, "Dream Dust=8")
+eq("the other lines are given back", nbad, 4)
+eq("as they were", rbad[1], "Tools: Runed Truesilver Rod")
+check("a name copied twice is said", ritems[1].twice)
+eq("nothing", (Read("")), "")
+local ishop = { lists = {}, recent = {} }
+check("no item, no list", not ns.ShopImport(ishop, "X", {}) and #ishop.lists == 0)
+local il = ns.ShopImport(ishop, "X", (ns.ReadReagents("Dream Dust (8)\nBlue Sapphire")))
+eq("list by exact names", il.terms[1], '"Dream Dust";;;;;;;;;;;;;8')
+eq("one unit: no quantity written", il.terms[2], '"Blue Sapphire"')
+eq("a free name", ns.FreeListName(ishop, "X"), "X 2")
+check("a name already used is refused", not ns.ShopImport(ishop, "X", { { name = "a", qty = 1 } }))
+
 ns.ShopRemember(shop, "bandage")
 ns.ShopRemember(shop, "Bandage")
 eq("recent: no duplicate", #shop.recent, 1)

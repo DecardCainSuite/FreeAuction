@@ -358,6 +358,48 @@ function V.Input(parent, w, h, o)
     return eb
 end
 
+-- A field of several lines, for a pasted text. p.box is the edit box; onEdit(text) when the player changes it.
+function V.Paste(parent, w, h, hint, onEdit)
+    local p = CreateFrame("Frame", nil, parent)
+    p:SetSize(w, h)
+    p:EnableMouse(true)
+    FillAll(p, C.inset)
+    V.Border(p, 0.16)
+    local scroll = CreateFrame("ScrollFrame", nil, p)
+    scroll:SetPoint("TOPLEFT", p, "TOPLEFT", 8, -6)
+    scroll:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -8, 6)
+    local eb = CreateFrame("EditBox", nil, scroll)
+    p.box = eb
+    eb:SetMultiLine(true)
+    eb:SetAutoFocus(false)
+    eb:SetSize(w - 16, h - 12)
+    UI.SetFont(eb, 12)
+    Ink(eb, C.text)
+    eb:SetJustifyH("LEFT")
+    eb:SetJustifyV("TOP")
+    scroll:SetScrollChild(eb)
+    p.hint = V.Text(p, 12, C.muted)
+    p.hint:SetPoint("CENTER", p, "CENTER", 0, 0)
+    p.hint:SetText(hint or "")
+    local function Paint() p.hint:SetShown((eb:GetText() or "") == "") end
+    eb:SetScript("OnTextChanged", function(s, user) Paint(); if user then onEdit(s:GetText() or "") end end)
+    eb:SetScript("OnEditFocusGained", function() V.BorderColor(p, C.accent[1], C.accent[2], C.accent[3], 0.9) end)
+    eb:SetScript("OnEditFocusLost", function() V.BorderColor(p, 1, 1, 1, 0.16) end)
+    eb:SetScript("OnEscapePressed", function(s) s:ClearFocus() end)
+    -- the line of the cursor stays in view
+    eb:SetScript("OnCursorChanged", function(_, _, y, _, lh)
+        local top, high = scroll:GetVerticalScroll(), scroll:GetHeight()
+        y = -(y or 0)
+        if y < top then scroll:SetVerticalScroll(y) elseif y + (lh or 14) > top + high then scroll:SetVerticalScroll(y + (lh or 14) - high) end
+    end)
+    p:SetScript("OnMouseDown", function() eb:SetFocus() end)
+    p:EnableMouseWheel(true)
+    p:SetScript("OnMouseWheel", function(_, d)
+        scroll:SetVerticalScroll(math.max(0, math.min(scroll:GetVerticalScrollRange(), scroll:GetVerticalScroll() - 28 * d)))
+    end)
+    return p
+end
+
 -- Gold, silver and copper fields. m:Put(copper or nil), m:Value() -> copper, or nil when the fields are empty.
 function V.Money(parent, onEdit)
     local m = CreateFrame("Frame", nil, parent)
