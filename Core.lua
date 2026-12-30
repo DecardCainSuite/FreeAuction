@@ -47,9 +47,30 @@ function ns.RealmName()
     return GetRealmName and GetRealmName() or "?"
 end
 
+-- "First Surname": UnitName gives the two parts apart on this client. 0.3.0 and before kept the first name
+-- alone, so two characters with the same first name shared one record.
+function ns.FullName()
+    local name = LFP and LFP.FullName and LFP.FullName()
+    if name and name:find(" ", 1, true) then return name end
+    local first, surname = nil, nil
+    if UnitName then first, surname = UnitName("player") end
+    if type(first) == "string" and type(surname) == "string" and surname ~= "" and not first:find(" ", 1, true) then
+        return first .. " " .. surname
+    end
+    return name or first or "?"
+end
+
+-- The record of a character is kept under its full name. The realm is left out: this client gives an empty one,
+-- or gives it late. The game's own id tells apart two characters that would still have the same name.
+local charKey
 function ns.CharKey()
-    local name = UnitName and UnitName("player") or "?"
-    return name .. " - " .. ns.RealmName()
+    if charKey then return charKey end
+    local name, guid = ns.FullName(), UnitGUID and UnitGUID("player") or nil
+    if type(guid) ~= "string" then guid = nil end
+    local rec = ns.Store().chars[name]
+    if rec and rec.guid and guid and rec.guid ~= guid then name = name .. " (" .. guid:sub(-6) .. ")" end
+    if name:find(" ", 1, true) then charKey = name end       -- a first name alone may be completed later
+    return name, guid
 end
 
 -- Price record of the realm: { scanAt, partial, items, count }
@@ -65,12 +86,13 @@ end
 -- Sales, pending postings and running auctions of the current character.
 function ns.CharState()
     local db = ns.Store()
-    local key = ns.CharKey()
+    local key, guid = ns.CharKey()
     local c = db.chars[key]
     if not c then
         c = { pending = {}, auctions = {}, sales = {}, owned = {} }
         db.chars[key] = c
     end
+    c.guid = c.guid or guid or UnitGUID and UnitGUID("player") or nil
     return c
 end
 
@@ -91,6 +113,12 @@ loader:SetScript("OnEvent", function(self, event, arg1)
         if arg1 ~= ADDON then return end
         self:UnregisterEvent("ADDON_LOADED")
         local db = ns.Store()
+        -- once, before the profiles know the character who logs in: the list of full names is then the list of
+        -- the characters who wrote the old records
+        if not db.fullNames then
+            db.fullNames = true
+            ns.MoveOldNames(db.chars, db.profileKeys)
+        end
         if LFP then
             ns.profiles = LFP:New("FreeAuction", db, function() if ns.OnProfileChanged then ns.OnProfileChanged() end end,
                 PrepareProfile, nil, { perCharacter = true })
@@ -100,7 +128,9 @@ loader:SetScript("OnEvent", function(self, event, arg1)
         end
     elseif event == "PLAYER_LOGIN" then
         if ns.profiles then ns.profiles:EnsureCharacter(); ns.profiles:Activate() end
-        ns.CharState()   -- creates the character's record
+        local state = ns.CharState()   -- creates the character's record
+        ns.RecordOwnedSales(state, state.owned, state.ownedAt or time())      -- sold ones 0.3.0 had read but not recorded
+        ns.CloseOld(state, time())
     end
 end)
 

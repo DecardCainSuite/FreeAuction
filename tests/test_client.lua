@@ -98,6 +98,7 @@ eq("sale name from the item", sales[1].name, "Item 100")
 eq("sale printed", FAKE.printed[1]:find("Sale") ~= nil, true)
 
 -- a cancelled auction leaves no sale
+C_AuctionHouse.CancelAuction(5002)
 FAKE.fire("AUCTION_CANCELED", 5002)
 FAKE.fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", Enum.AuctionHouseNotification.AuctionSold, nil, 5002)
 eq("cancelled auction is not a sale", #ns.CharState().sales, 1)

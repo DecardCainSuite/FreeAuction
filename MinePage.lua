@@ -46,7 +46,8 @@ local function Render()
         local low = at.low
         -- the game gives the price of one unit, also for a stack (Auctionator reads it the same way)
         local unit, qty, id = a.buyout or a.bid or 0, a.quantity or 1, a.auctionID
-        local sold = a.status == 1                 -- sold, the money is on its way
+        local sold = a.status == 1                 -- sold, the money is on its way: the price is then the one of the stack
+        if sold then unit = math.floor(unit / math.max(1, qty)) end
         local pos, pct = at.pos, at.pct            -- only from a price read since the auction house was opened
         local isUnder = not sold and pos == "under"
         all = all + 1

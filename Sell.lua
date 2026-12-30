@@ -264,11 +264,20 @@ end
 -- An auction left the auction house (cancelled or expired): the game sends its item back by mail.
 -- Sell.lua is the only place that removes a running auction when it leaves (cancelled or expired). The
 -- same auction can be announced twice (event and notification): the second one finds nothing to remove.
+-- The game sends AUCTION_CANCELED for an auction sold or bought too, before or after it says so: only a cancel asked
+-- here or in the game's window (hook below) is one. Without it, the posting is kept aside for the sale or its mail.
+local asked = {}
 local function OnGone(auctionID, reason)
     local state = ns.CharState()
     if not auctionID then return end
     local src = OwnedRecord(state, auctionID) or (state.auctions and state.auctions[tostring(auctionID)])
-    ns.OnAuctionGone(state, auctionID)
+    if reason == "Cancelled" and not asked[auctionID] then
+        ns.SetAside(state, auctionID, time())
+        reason = ns.SaleOf(state, auctionID) and "Sold" or "Ended"
+    else
+        ns.OnAuctionGone(state, auctionID)
+    end
+    asked[auctionID] = nil
     if src then Log(("%s: %s"):format(reason, src.name or ("item " .. tostring(src.itemID)))) end
     if state.owned then
         for i = #state.owned, 1, -1 do
@@ -301,10 +310,18 @@ frame:SetScript("OnEvent", function(_, event, a1, a2, a3)
             if Enum and Enum.AuctionHouseNotification and a1 == Enum.AuctionHouseNotification.AuctionExpired then
                 OnGone(a3, "Expired")
             end
+        elseif event == "PLAYER_LOGIN" then
+            if C_AuctionHouse and C_AuctionHouse.CancelAuction then
+                hooksecurefunc(C_AuctionHouse, "CancelAuction", function(id) if id then asked[id] = true end end)
+            end
         elseif event == "OWNED_AUCTIONS_UPDATED" then
             ns.sell.ownedWaiting = nil          -- the answer arrived: cancel the timeout
             state.owned = ns.API.OwnedList()
             state.ownedAt = time()
+            for _, sale in ipairs(ns.RecordOwnedSales(state, state.owned, state.ownedAt)) do
+                ns.Print(("Sale: %s x%d for %s."):format(sale.name, sale.quantity, ns.Money(sale.total)))
+            end
+            ns.CloseOld(state, state.ownedAt)
             ns.OwnedRead()                      -- the prices of the new ones are to be checked (Undercut.lua)
             -- a posting waiting for its check: a new listing of the item confirms it
             local w = ns.sell.waiting
@@ -328,7 +345,7 @@ end)
 for _, ev in ipairs({
     "AUCTION_HOUSE_AUCTION_CREATED", "UI_ERROR_MESSAGE", "AUCTION_CANCELED",
     "AUCTION_HOUSE_AUCTIONS_EXPIRED", "AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION",
-    "OWNED_AUCTIONS_UPDATED",
+    "OWNED_AUCTIONS_UPDATED", "PLAYER_LOGIN",
 }) do
     pcall(frame.RegisterEvent, frame, ev)
 end

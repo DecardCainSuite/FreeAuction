@@ -167,13 +167,14 @@ function ns.BuildSales(area, refresh)
         local first = values[1][1] - 12 * 3600 - tonumber(date("%M", now)) * 60 - tonumber(date("%S", now))
         local all, recent = Records(first)
         local total, rows = 0, {}
+        for key, c in pairs(ns.Store().chars or {}) do ns.HealNames(c) end
         for _, s in ipairs(recent) do
             local v = index[date("%Y-%m-%d", s.time)]
             if v then v[2], v[3] = v[2] + (s.total or 0), v[3] + 1 end
             total = total + (s.total or 0)
             local qty = s.quantity or 1
             rows[#rows + 1] = {
-                cells = { ns.ShortDate(s.time, true), { itemID = s.itemID, name = s.name and s.name ~= "?" and s.name or "Unknown item" }, qty,
+                cells = { ns.ShortDate(s.time, true), { itemID = s.itemID, name = ns.KnownName(s.name) and s.name or "Unknown item" }, qty,
                           math.floor(s.unitPrice or (s.total or 0) / math.max(1, qty)), s.total or 0 },
                 sort = { [1] = s.time }, color = { C.dim }, itemID = s.itemID,
                 tip = (s.kind == "won" and { "Won with a bid" }) or (s.partial and { "Part of the price could not be read" }) or nil }
@@ -190,8 +191,8 @@ function ns.BuildSales(area, refresh)
         ui.tiles[3]:Set(V.Coins((ns.SalesTotal(all)), 13))
         ui.chart:Set(values)
         ui.none:SetText(#recent == 0 and (sold and "No sale in this period" or "No purchase in this period") or "")
-        ui.list:Set(rows, sold and { "No sale in this period", "Sales are recorded when the game announces them.", "bars" }
-            or { "No purchase in this period", "Purchases made at the auction house are recorded here.", "bars" })
+        ui.list:Set(rows, sold and { "No sale in this period", "Sales are recorded as they happen, and from your mail when you open the mailbox.", "bars" }
+            or { "No purchase in this period", "Purchases are recorded as you make them, and from your mail when you open the mailbox.", "bars" })
     end
 end
 

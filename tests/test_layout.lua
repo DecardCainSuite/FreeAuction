@@ -430,7 +430,7 @@ FAKE.commodityRows[2589] = { { unitPrice = 90, quantity = 5 }, { unitPrice = 100
 FAKE.owned = {
     { auctionID = 11, itemKey = { itemID = 2589 }, quantity = 20, buyoutAmount = 150, timeLeftSeconds = 7200, status = 0 },
     { auctionID = 12, itemKey = { itemID = 2589 }, quantity = 20, buyoutAmount = 100, timeLeftSeconds = 600, status = 0 },
-    { auctionID = 13, itemKey = { itemID = 2589 }, quantity = 20, buyoutAmount = 170, timeLeftSeconds = 600, status = 1 },
+    { auctionID = 13, itemKey = { itemID = 2589 }, quantity = 20, buyoutAmount = 3400, timeLeftSeconds = 600, status = 1 },
 }
 ns.AHSelect("mine")
 local mine = ns.GetPages().mine

@@ -71,9 +71,11 @@ end
 
 -- ------------------------------------------------------------ small texts shared by the pages
 
--- "Name" from a "Name - Realm" key (this client gives an empty realm name).
+-- The records are kept under the full name. An old one, "First - Realm", stays when nothing says which of the
+-- characters with this first name wrote it.
 function ns.CharLabel(key)
-    return (tostring(key):gsub("%s+%-%s*$", ""))
+    local name = tostring(key):match("^(.-)%s+%-") or tostring(key)
+    return name:find(" ", 1, true) and name or name == ns.CharKey() and name or name .. " (older data)"
 end
 
 -- True when the game takes a posting, a cancel or a purchase right now. Those calls must leave from the

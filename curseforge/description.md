@@ -49,6 +49,7 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 ## Sales
 
 - What you sold and bought, for each character, over the last 7, 14 or 30 days.
+- Sales made while you were away are read from your auction mail when you open the mailbox.
 - Totals, a chart per day and the list of operations.
 
 ## Scan and tooltips
