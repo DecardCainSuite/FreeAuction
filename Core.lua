@@ -23,7 +23,10 @@ end
 
 -- ------------------------------------------------------------ saved variables
 
-local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = false, depWarn = true }
+-- The selling defaults: sellQty, the units of one auction (0: all of them); sellHours; sellPrice, "under" (one copper
+-- under the lowest offer) or "match"; sellRepeat, the item stays on screen until its last lot is posted.
+local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = false, depWarn = true,
+                           sellQty = 0, sellHours = 8, sellPrice = "under", sellRepeat = true }
 
 local function PrepareProfile(p)
     for k, v in pairs(PROFILE_DEFAULTS) do
@@ -148,6 +151,8 @@ SlashCmdList["FREEAUCTION"] = function(msg)
         ns.Open("sales")
     elseif cmd == "buy" or cmd == "sell" or cmd == "mine" then
         ns.Open(cmd)
+    elseif cmd == "options" then
+        ns.OpenOptions()
     elseif cmd == "layout" then
         -- in the auction house tab: lists what sticks out of the panel
         ns.AHLayoutCheck(function(line) print("FreeAuction: " .. line) end)
@@ -157,6 +162,6 @@ SlashCmdList["FREEAUCTION"] = function(msg)
     elseif cmd == "" then
         ns.Toggle()
     else
-        ns.Print("commands: /fah (window), /fah scan, /fah sales, /fah buy, /fah sell, /fah mine, /fah diag (diagnostics), /fah layout.")
+        ns.Print("commands: /fah (window), /fah scan, /fah sales, /fah buy, /fah sell, /fah mine, /fah options, /fah diag (diagnostics), /fah layout.")
     end
 end

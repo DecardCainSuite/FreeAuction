@@ -1,6 +1,6 @@
 -- Free Auction - the pages and the Free Hub window.
 -- Buy, Sell, My auctions, Sales and Scan live in the auction house window (AHTab.lua shows them); each has its
--- own file, which registers here. The Free Hub window (LibFreeUI) has Options, Profiles and Sales.
+-- own file, which registers here. The Free Hub window (LibFreeUI) has Selling, Options, Profiles and Sales.
 
 local ADDON, ns = ...
 local UI = LibStub("LibFreeUI-1.0")
@@ -112,21 +112,35 @@ function ns.ShortDate(t, withHour)
     return text
 end
 
--- ------------------------------------------------------------ Free Hub window: Options, Profiles, Sales
+-- ------------------------------------------------------------ Free Hub window: Selling, Options, Profiles, Sales
 
 local hubKit = UI:New({ name = "FreeAuctionHubWindow", title = "FreeAuction",
                         sub = "Settings, profiles and sales. Buying and selling are in the auction house",
                         addon = ADDON, icon = MEDIA .. "icon", circle = MEDIA .. "circle", shadow = MEDIA .. "shadow",
                         w = 980, h = 640 })
-hubKit.o.tabs = { { "options", "Options" }, { "profiles", "Profiles" }, { "sales", "Sales" } }
+hubKit.o.tabs = { { "selling", "Selling" }, { "options", "Options" }, { "profiles", "Profiles" }, { "sales", "Sales" } }
 ns.hubKit = hubKit
 
 local function BuildHub()
     if hubKit.frame then return end
     local kit = hubKit
     local hubPages = kit:Build()
-    local c = kit:Column(hubPages.options)
+    local c = kit:Column(hubPages.selling)
     local function P() return ns.P() end
+    -- the page of the auction house follows at once
+    local function Set(key) return function(v) P()[key] = v; ns.OnChanged() end end
+    local function Get(key) return function() return P()[key] end end
+    c:Section("Selling defaults")
+    c:Hint("Filled in when you choose an item to sell. What you change on the Sell page wins, for that item, until it is posted.", true)
+    c:Choice("Quantity per auction", { { 0, "Max" }, { 1, "1" }, { 5, "5" }, { 10, "10" }, { 20, "20" } }, Get("sellQty"), Set("sellQty"))
+    c:Input("Or your own quantity", function() return P().sellQty > 0 and P().sellQty or nil end,
+        function(v) Set("sellQty")(math.max(0, math.min(9999, math.floor(v or 0)))) end, { numeric = true, width = 70 })
+    c:Choice("Duration", { { 2, "2 h" }, { 8, "8 h" }, { 24, "24 h" } }, Get("sellHours"), Set("sellHours"))
+    c:Choice("Price", { { "under", "1c under the lowest" }, { "match", "Match the lowest" } }, Get("sellPrice"), Set("sellPrice"))
+    c:Switch("Stay on the item until its last units are posted", Get("sellRepeat"), Set("sellRepeat"))
+    c:Hint("With fewer units than the quantity, all of them are proposed. Items that do not stack are posted one at a time.", true)
+
+    c = kit:Column(hubPages.options)
     c:Section("Low-price warning")
     c:Hint("When you post an item below this share of the lowest price known, a warning is printed. It never blocks the posting.", true)
     c:Slider("Threshold (% of the lowest price)", function() return P().threshold end,
@@ -156,6 +170,14 @@ ns.OnProfileChanged = ns.OnChanged
 hubKit:RegisterHub("FreeAuction", BuildHub, function(show)
     if ns.ApplyMinimapVisibility then ns.ApplyMinimapVisibility(show) end
 end)
+
+-- The selling defaults, over the auction house when it is open.
+function ns.OpenOptions()
+    BuildHub()
+    if FreeHub and FreeHub.IsRegistered and FreeHub:IsRegistered("FreeAuction") then FreeHub:Open("FreeAuction")
+    else hubKit.frame:Show() end
+    hubKit:Select("selling")
+end
 
 function ns.Toggle()
     -- With the auction house open, its tab is the window (AHTab.lua); otherwise the Free Hub window.

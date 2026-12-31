@@ -38,19 +38,26 @@ end
 -- Drafts: the values the window shows for each item of the bags, kept until the window closes.
 ns.drafts = ns.drafts or {}
 
--- Values proposed for an item: one copper under the lowest price known, 8 hours, all the units of the bags.
+-- Values proposed for an item: the selling defaults of the options. Less than the usual quantity in the bags: all
+-- the units. An item that does not stack is always posted alone.
 function ns.DefaultQty(row)
     if not row.commodity then return 1 end
-    local total = row.total or row.count
-    return math.min(total, row.max or total)
+    local total, lot = row.total or row.count, ns.P().sellQty or 0
+    local most = math.min(total, row.max or total)
+    return lot > 0 and math.min(lot, most) or most
+end
+-- The price proposed against the lowest offer. own: that offer is mine, it is never undercut.
+function ns.ProposedPrice(lowest, own)
+    if own or ns.P().sellPrice == "match" then return lowest end
+    return ns.Undercut(lowest)
 end
 function ns.DefaultDraft(row)
     local lowest = ns.LookupPrice(ns.RealmRecord(), row.itemID, time())
     return {
         itemID = row.itemID,
-        price = lowest and ns.Undercut(lowest) or nil,
+        price = lowest and ns.ProposedPrice(lowest) or nil,
         qty = ns.DefaultQty(row),
-        hours = 8,
+        hours = ns.P().sellHours,
     }
 end
 

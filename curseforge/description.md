@@ -41,6 +41,7 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 - Your bags by category, with what is ready to post, already listed or ignored.
 - Choose an item to see its current offers, the deposit and what you will receive.
 - The price is set **one copper under the lowest offer**, and matches it when that offer is yours. You can always type your own.
+- **Selling defaults**: set your usual quantity per auction (Max, 5, 10 or your own number), duration and price once in Options. Every item opens with them, and you can still change them before you post.
 - **Post the list** goes through your items one by one: click **Post** or **Skip**.
 
 ## My auctions
@@ -69,6 +70,7 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 
 - `/fah` opens the window
 - `/fah buy`, `/fah sell`, `/fah mine`, `/fah sales` open a page
+- `/fah options` opens the settings
 - `/fah scan` starts a scan
 - `/fah diag` prints a diagnostic to join to a bug report
 

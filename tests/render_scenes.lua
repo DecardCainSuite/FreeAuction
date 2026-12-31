@@ -183,6 +183,13 @@ SCENES = {
         Browse(function(t) return t[1] == 2589 end); Answer(); Steps(2589, 323); FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
         FAKE.deposit = 900; ns.RefreshPage()
     end },
+    { "sell-6-lots", function()
+        ns.QueueStop(); FAKE.deposit = nil; ns.P().sellQty, ns.P().sellHours = 5, 24
+        ns.sell.waiting = nil; ns.drafts = {}; Label("All items")
+        Browse(function(t) return t[1] == 2592 end); Cell(2592); Answer(); FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+        Label("Post"); FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 77)
+    end },
+    { "sell-7-list-lots", function() Label("All items") end },
     { "mine-1-loading", function() ns.QueueStop(); ns.CharState().owned = {}; ns.AHSelect("mine") end },
     { "mine-2-empty", function() FAKE.owned = {}; FAKE.fire("OWNED_AUCTIONS_UPDATED") end },
     { "mine-3-filled", function()
@@ -227,6 +234,9 @@ SCENES = {
         Answer()
     end },
     { "scan-3-done", function() ns.StopScan(); Scan(); ns.scanStatus = nil; ns.RefreshPage() end },
+    -- LibFreeUI anchors its rows by TOPLEFT and RIGHT with a height: the game keeps the top
+    { "hub-0-selling", function() FAKEUI.topWins = true; FAKE.fire("AUCTION_HOUSE_CLOSED"); ns.OpenOptions() end, "FreeAuctionHubWindow" },
+    { "hub-0b-options", function() ns.hubKit:Select("options") end, "FreeAuctionHubWindow" },
     { "hub-1-sales", function() FAKE.fire("AUCTION_HOUSE_CLOSED"); ns.Open("sales") end, "FreeAuctionHubWindow" },
 }
 

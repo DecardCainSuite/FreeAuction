@@ -114,7 +114,7 @@ local function Rect(f)
         if own[1] == 0 then l = px elseif own[1] == 1 then r = px end
         if own[2] == 0 then b = py elseif own[2] == 1 then t = py end
         if own[1] == 0.5 and not l then l = px - (w or 0) / 2 end
-        if own[2] == 0.5 and not b then b = py - (h or 0) / 2 end
+        if own[2] == 0.5 and not b and not (t and h and FAKEUI.topWins) then b = py - (h or 0) / 2 end
     end
     if not l and r then l = r - (w or 0) end
     if not r and l then r = l + (w or 0) end

@@ -203,6 +203,85 @@ FAKE.runAllTimers(0.2)
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 Press(sell, "Stop")
 NoError("posting several stacks")
+
+-- the selling defaults: they fill the item, what the player changes wins until the item is posted
+local function Bag(n, extra)
+    FAKE.bags = { { link = "|Hitem:2589:0|h[Linen Cloth]|h", count = n, commodity = true }, extra }
+    FAKE.fire("BAG_UPDATE_DELAYED")
+end
+local function Lit(label) return Button(sell, label).sel:IsShown() end
+local function Open(price)
+    ns.shop.searching, ns.shop.listing, ns.sell.waiting = nil, nil, nil
+    Choose({ { itemKey = { itemID = 2589 }, minPrice = price, totalQuantity = 30 } }, { { unitPrice = price, quantity = 30 } })
+end
+ns.CharState().owned, ns.drafts = {}, {}
+local P = ns.P()
+eq("by default: all the units", P.sellQty, 0)
+eq("8 hours", P.sellHours, 8)
+Bag(12, { link = "|Hitem:777:0|h[Old Sword]|h", count = 1 })
+truthy("the defaults are written on the page", HasText(sell, "All units, 8 h"))
+P.sellQty, P.sellHours, P.sellPrice = 5, 24, "match"
+ns.OnChanged()
+truthy("and follow the options", HasText(sell, "5 per auction, 24 h"))
+Open(1100)
+eq("lot of 5 filled in", qty:GetText(), "5")
+truthy("24 h filled in", Lit("24 h"))
+eq("same price as the lowest", Money(sell):Value(), 1100)
+P.sellPrice = "under"; ns.OnChanged()
+eq("another way to price: followed at once", Money(sell):Value(), 1099)
+P.sellQty = 10; ns.OnChanged()
+eq("another quantity: followed at once", qty:GetText(), "10")
+P.sellQty = 5; ns.OnChanged()
+local function PostLot(n, left, id)
+    FAKE.calls.postedCommodity = nil
+    Press(sell, "Post")
+    eq("lot sent", FAKE.calls.postedCommodity.qty, n)
+    eq("for 24 h: the third duration", FAKE.calls.postedCommodity.duration, 3)
+    eq("at the same price", FAKE.calls.postedCommodity.unit, 1099)
+    if left > 0 then Bag(left) else FAKE.bags = {}; FAKE.fire("BAG_UPDATE_DELAYED") end
+    FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", id)
+end
+PostLot(5, 7, 6001)
+truthy("7 left: said", HasText(panel, "7 left"))
+eq("the next lot is ready", qty:GetText(), "5")
+eq("Post is ready for it", Button(sell, "Post").enabled, true)
+PostLot(5, 2, 6002)
+eq("the last units", qty:GetText(), "2")
+PostLot(2, 0, 6003)
+truthy("then back to the list", Button(sell, "Post the list") ~= nil)
+-- changed by hand: kept whatever the options say, and posted once
+Bag(12); Open(1100)
+Type(qty, "3"); Press(sell, "2 h")
+P.sellHours = 8; P.sellQty = 10; ns.OnChanged()
+eq("quantity typed: kept", qty:GetText(), "3")
+truthy("duration chosen: kept", Lit("2 h"))
+Press(sell, "Post"); Bag(9)
+FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 6004)
+truthy("a quantity typed is one posting", Button(sell, "Post the list") ~= nil)
+Open(1100)
+eq("the next time: the options again, 9 left", qty:GetText(), "9")
+truthy("8 h again", Lit("8 h"))
+-- the list one after the other stays on an item until its last lot
+P.sellQty = 5; ns.CharState().owned, ns.drafts = {}, {}
+Press(sell, "All items"); Bag(7, { link = "|Hitem:777:0|h[Old Sword]|h", count = 1 })
+Press(sell, "Post the list")
+eq("the cloth first", ns.QueueCurrent(), 2589)
+FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"); FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+Press(sell, "Post"); Bag(2, { link = "|Hitem:777:0|h[Old Sword]|h", count = 1 })
+FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 6005)
+eq("still the cloth", ns.QueueCurrent(), 2589)
+eq("with its last units", qty:GetText(), "2")
+P.sellRepeat = false
+P.sellQty = 1; ns.OnChanged()
+Press(sell, "Post")
+FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 6006)
+eq("option off: one posting, then the next item", ns.QueueCurrent(), 777)
+FAKE.runAllTimers(0.2)
+eq("an item that does not stack: alone", qty:GetText(), "1")
+Press(sell, "Stop")
+P.sellQty, P.sellHours, P.sellPrice, P.sellRepeat = 0, 8, "under", true
+FAKE.fire("OWNED_AUCTIONS_UPDATED")
+NoError("selling defaults")
 FAKE.bags = nil
 
 -- ------------------------------------------------------------ buy
@@ -576,12 +655,22 @@ truthy("our panel hidden by a game tab", not panel:IsShown())
 
 -- ------------------------------------------------------------ Free Hub
 FAKE.fire("AUCTION_HOUSE_CLOSED")
+ns.OpenOptions()
+local win = FreeAuctionHubWindow
+truthy("the options open", HasText(win, "SELLING DEFAULTS"))
+local function Pick(label) local b = Find(win, function(x) return x.kind == "Button" and x.label and x.label.text == label end); b.scripts.OnClick(b) end
+Pick("20"); Pick("24 h"); Pick("Match the lowest")
+eq("quantity kept in the profile", ns.P().sellQty, 20)
+eq("duration kept", ns.P().sellHours, 24)
+eq("price kept", ns.P().sellPrice, "match")
+Pick("Max"); Pick("8 h"); Pick("1c under the lowest")
+eq("Max is 0", ns.P().sellQty, 0)
 ns.Open("sales")
 truthy("sales in the Free Hub window", HasText(FreeAuctionHubWindow, "All characters"))
 local hub, ah = {}, {}
 for _, t in ipairs(ns.hubKit.o.tabs) do hub[#hub + 1] = t[1] end
 for _, t in ipairs(ns.PAGES) do ah[#ah + 1] = t[1] end
-eq("free hub tabs", table.concat(hub, ","), "options,profiles,sales")
+eq("free hub tabs", table.concat(hub, ","), "selling,options,profiles,sales")
 eq("auction house tabs", table.concat(ah, ","), "buy,sell,mine,sales,scan")
 eq("money in gold, silver and copper", ns.Money(28257), "2g 82s 57c")
 eq("money without gold", ns.Money(93), "93c")

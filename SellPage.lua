@@ -20,12 +20,15 @@ local function Say(text, kind) ns.Say("sell", text, kind) end
 
 local SellItems = ns.API.SellRows
 
--- The draft of an item. Until the player types a price or the market is read, it follows the last price read; until a
--- quantity is chosen, it follows the bags.
+-- The draft of an item. What the player chose for it (typed, chosen, timed) stays until it is posted; the rest follows
+-- the selling defaults, the market (d.market: the lowest offer read) and the bags.
 local function Draft(r)
     local d = ns.GetDraft(r)
-    if not d.typed and not d.market then d.price = ns.DefaultDraft(r).price end
+    if not d.typed then
+        if d.market then d.price = ns.ProposedPrice(d.market.price, d.market.own) else d.price = ns.DefaultDraft(r).price end
+    end
     if not d.chosen then d.qty = ns.DefaultQty(r) end
+    if not d.timed then d.hours = ns.P().sellHours end
     return d
 end
 
@@ -73,16 +76,18 @@ local function Select(itemID)
         local d = ns.GetDraft(row)
         if best then
             -- the price follows the market unless the player typed one; my own lowest auction is matched
-            if not d.typed then d.price, d.market = best.own and best.price or ns.Undercut(best.price), true end
+            if not d.typed then d.market = { price = best.price, own = best.own } end
             if best.own then Say("Your own auction is the lowest: same price proposed.", "good")
-            elseif not d.typed then Say("Price set one copper under the lowest offer.") end
+            elseif not d.typed then
+                Say(ns.P().sellPrice == "match" and "Price set to the lowest offer." or "Price set one copper under the lowest offer.")
+            end
             ns.ListingsFor(best.key, function(done, rows)
                 if itemID ~= selected then return end
                 offers = { itemID = itemID, rows = done and rows or {} }
                 -- the offers read one by one are more exact than the price of the search
                 local first = offers.rows[1]
                 if first and not d.typed then
-                    d.price = first.mine and first.price or ns.Undercut(first.price)
+                    d.market = { price = first.price, own = first.mine }
                     filled = nil
                 end
                 Refresh()
@@ -131,9 +136,14 @@ local function Post()
     ui.price:Drop()
     ui.qty.box:ClearFocus()
     local itemID = selected
+    -- lots: with the quantity of the options, the item stays until its last units; a quantity chosen by hand is one posting
+    local left = row.commodity and not d.chosen and ns.P().sellRepeat and row.total - d.qty or 0
     ns.PostDraft(d, function(ok, msg)
         local shown = selected == itemID        -- read first: moving the queue draws the page, which forgets an item gone
-        if ok and ns.QueueCurrent() == itemID then
+        if ok and left > 0 and (shown or ns.QueueCurrent() == itemID) then
+            ns.drafts[itemID] = d               -- same price and duration for the next lot
+            msg = ("%s %d left: Post again for the next ones."):format(msg, left)
+        elseif ok and ns.QueueCurrent() == itemID then
             ns.QueueAdvance()
             if shown then FollowQueue() end
         elseif ok and selected == itemID then
@@ -148,7 +158,10 @@ end
 -- Sets the duration of the chosen item (2, 8 or 24 hours).
 function ns.DraftSetHours(h)
     local _, byID = SellItems()
-    if byID[selected] then ns.GetDraft(byID[selected]).hours = h end
+    if byID[selected] then
+        local d = ns.GetDraft(byID[selected])
+        d.hours, d.timed = h, true
+    end
 end
 
 local function SetPrice(copper)
@@ -281,6 +294,8 @@ local function RenderList(items, listed)
     ui.list:Set(rows, { "Nothing to sell", "Put items in your bags: they appear here." })
     ui.start.label:SetText("Post the list (" .. todo .. ")")
     ui.start:SetEnabled(todo > 0)
+    local p = ns.P()
+    ui.mode:SetText(("%s, %d h"):format(p.sellQty > 0 and p.sellQty .. " per auction" or "All units", p.sellHours))
     ui.start.why = "Nothing left to post."
 end
 
@@ -296,6 +311,9 @@ local function RenderItem(row)
         ui.price:Put(d.price)
         ui.qty:Set(com and (d.qty or 1) or 1, row.max)
         filled = itemID
+    else        -- the options or the bags changed meanwhile
+        if not d.typed and ui.price:Value() ~= d.price then ui.price:Put(d.price) end
+        if com and not d.chosen and (ui.qty.value ~= d.qty or ui.qty.max ~= row.max) then ui.qty:Set(d.qty, row.max) end
     end
     ui.qty:SetEnabled(com)
     ui.max:SetEnabled(com)
@@ -404,6 +422,12 @@ local function Build(p)
     ui.start = V.Button(list.head, "Post the list", 126, 20, StartList, true)
     ui.start:SetPoint("RIGHT", list.head, "RIGHT", -4, 0)
     ui.start.tip = "Goes through the items to post one after the other: check each price, then Post or Skip."
+    local defaults = V.Button(list.head, "Defaults", 66, 20, ns.OpenOptions)
+    defaults:SetPoint("RIGHT", ui.start, "LEFT", -5, 0)
+    defaults.tip = "Quantity, duration and price proposed for every item"
+    ui.mode = list.info
+    ui.mode:ClearAllPoints()
+    ui.mode:SetPoint("RIGHT", defaults, "LEFT", -8, 0)
     ui.list = V.List(list.body, {
         { label = "Item", flex = true, kind = "item" },
         { label = "Qty", w = 34, right = true },
@@ -422,6 +446,7 @@ local function Build(p)
     V.Back(item, "All items", ShowAll)
     local again = V.IconButton(item.head, "refresh", 13, "Read the current price again", function() if selected then Select(selected) end end)
     again:SetPoint("RIGHT", item.head, "RIGHT", -4, 0)
+    V.IconButton(item.head, "pen", 13, "Selling defaults: quantity, duration and price", ns.OpenOptions):SetPoint("RIGHT", again, "LEFT", -2, 0)
 
     local f = V.Form(item.body, 252)
     ui.form = f
