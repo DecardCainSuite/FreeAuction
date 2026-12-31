@@ -13,11 +13,12 @@
 2. `images/fauc_2.png` — **Buy from your shopping lists** — Say how many you want of each item, then search the whole list in one click.
 3. `images/fauc_9.png` — **A shopping list from Wowhead** — Copy the reagents of a craft, paste them in the game, and your list is ready.
 4. `images/fauc_3.png` — **Filters that stay with the search** — Category, rarity, level, price and more, saved in your shopping lists.
-5. `images/fauc_4.png` — **Post your bags, item by item** — Each item opens with its price ready: click Post or Skip.
-6. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the current lowest price, checked when you open the page.
-7. `images/fauc_6.png` — **What you sold, day by day** — Totals, a chart per day and every operation, for each character.
-8. `images/fauc_7.png` — **Scan once, see prices anywhere** — The lowest scanned price in item tooltips, and what your bags are worth.
-9. `images/fauc_8.png` — **Your sales chart, anywhere** — Open it with /fah away from the auction house, or in Free Hub.
+5. `images/fauc_4.png` — **Post your bags, item by item** — Each item opens with its quantity and price ready. Sell in lots with one click on Post for each.
+6. `images/fauc_10.png` — **Your way to sell, set once** — Your usual quantity, duration and price: every item opens with them.
+7. `images/fauc_5.png` — **Know when you are undercut** — Your auctions next to the current lowest price, checked when you open the page.
+8. `images/fauc_6.png` — **What you sold, day by day** — Totals, a chart per day and every operation, for each character.
+9. `images/fauc_7.png` — **Scan once, see prices anywhere** — The lowest scanned price in item tooltips, and what your bags are worth.
+10. `images/fauc_8.png` — **Your sales chart, anywhere** — Open it with /fah away from the auction house, or in Free Hub.
 
 ---
 

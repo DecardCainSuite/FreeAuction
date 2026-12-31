@@ -14,7 +14,7 @@
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_3.png" alt="Filters that stay with the search"><br><b>Filters that stay with the search</b><br><sub>Category, rarity, level, price and more, saved in your shopping lists.</sub></td>
-<td width="50%" valign="top"><img src="curseforge/images/fauc_4.png" alt="Post your bags, item by item"><br><b>Post your bags, item by item</b><br><sub>Each item opens with its price ready: click Post or Skip.</sub></td>
+<td width="50%" valign="top"><img src="curseforge/images/fauc_4.png" alt="Post your bags, item by item"><br><b>Post your bags, item by item</b><br><sub>Each item opens with its quantity and price ready. Sell in lots with one click on Post for each.</sub></td>
 </tr>
 <tr>
 <td width="50%" valign="top"><img src="curseforge/images/fauc_10.png" alt="Your way to sell, set once"><br><b>Your way to sell, set once</b><br><sub>Your usual quantity, duration and price: every item opens with them.</sub></td>
