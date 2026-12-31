@@ -79,13 +79,29 @@ local function CountOwned(itemID)
     return n
 end
 
+local function OwnedRecord(state, auctionID)
+    for _, a in ipairs(state.owned or {}) do
+        if a.auctionID == auctionID then return a end
+    end
+    return nil
+end
+
 -- A posting is confirmed: its draft leaves the window and done(true, ...) is called once.
+-- My auctions are not read again here: that request kept the auction house busy when the next posting was ready to leave.
+-- The new auction is added to the list by hand; My auctions reads the real list each time it is opened.
 local function ConfirmPosting(w, auctionID)
+    local state = ns.CharState()
+    if auctionID and not OwnedRecord(state, auctionID) then
+        state.owned = state.owned or {}
+        local id = w.row.itemID
+        table.insert(state.owned, { auctionID = auctionID, itemID = id, name = w.row.name, quantity = w.qty, buyout = w.price,
+            key = w.row.commodity and { itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 } or nil,
+            timeLeft = w.draft.hours * 3600, status = 0 })
+    end
     ns.sell.waiting = nil
     Log(("posting confirmed: %s x%d, auction %s"):format(w.row.name, w.qty, tostring(auctionID)))
     ns.drafts[w.row.itemID] = nil
     w.done(true, ("%s x%d posted at %s."):format(w.row.name, w.qty, ns.Money(w.price)), auctionID)
-    ns.RefreshOwned()
     Changed()
 end
 
@@ -145,14 +161,7 @@ end
 -- The game announced a new auction: it answers the posting waiting for it.
 local function OnCreated(auctionID)
     local w = ns.sell.waiting
-    if not w then return end
-    ns.sell.waiting = nil
-    Log(("posting confirmed: %s x%d, auction %s"):format(w.row.name, w.qty, tostring(auctionID)))
-    -- a draft of an item posted in full leaves the window: the next time it starts from the scan again
-    ns.drafts[w.row.itemID] = nil
-    w.done(true, ("%s x%d posted at %s."):format(w.row.name, w.qty, ns.Money(w.price)), auctionID)
-    ns.RefreshOwned()
-    Changed()
+    if w then ConfirmPosting(w, auctionID) end
 end
 
 -- The game refused: its own message is shown as it is.
@@ -205,7 +214,8 @@ end
 
 -- ------------------------------------------------------------ my auctions
 
--- Asks the game for my auctions (the answer is OWNED_AUCTIONS_UPDATED). Retries while the game is busy.
+-- Asks the game for my auctions (the answer is OWNED_AUCTIONS_UPDATED). Waits while the game is busy, once
+-- however many times it is called.
 -- The wait for OWNED_AUCTIONS_UPDATED is bounded: after OWNED_TIMEOUT seconds the read is reported
 -- as failed, so the button never stays busy.
 local OWNED_TIMEOUT = 10
@@ -214,13 +224,8 @@ local function OwnedFailed(why)
     if ns.Say then ns.Say("mine", why, "bad") end       -- on the page too
     Changed()
 end
-function ns.RefreshOwned(attempt)
-    attempt = attempt or 1
-    if ns.API.Throttled() then
-        if attempt < 6 then C_Timer.After(1, function() ns.RefreshOwned(attempt + 1) end)
-        else OwnedFailed("The auction house stayed busy: press Refresh again.") end
-        return
-    end
+local function QueryOwned()
+    ns.sell.ownedAsked = nil
     local ok, err = ns.API.QueryOwned()
     if not ok then OwnedFailed(err); return end
     local token = {}
@@ -232,12 +237,14 @@ function ns.RefreshOwned(attempt)
         end
     end)
 end
-
-local function OwnedRecord(state, auctionID)
-    for _, a in ipairs(state.owned or {}) do
-        if a.auctionID == auctionID then return a end
-    end
-    return nil
+function ns.RefreshOwned()
+    if ns.sell.ownedAsked then return end
+    if not ns.API.Throttled() then return QueryOwned() end
+    ns.sell.ownedAsked = true
+    ns.API.Defer(QueryOwned, function()
+        ns.sell.ownedAsked = nil
+        OwnedFailed("The auction house stayed busy: press Refresh again.")
+    end)
 end
 
 -- Cancels one of my auctions. The game sends the item back by mail. done(ok, message) when the game answers.

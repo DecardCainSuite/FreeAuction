@@ -47,7 +47,7 @@ end
 -- runs every queued timer with this delay
 function FAKE.runAllTimers(delay)
     local n = 0
-    while FAKE.runTimer(delay) do n = n + 1 end
+    while FAKE.runTimer(delay) do n = n + 1; if n > 2000 then error('timer loop ' .. tostring(delay)) end end
     return n
 end
 

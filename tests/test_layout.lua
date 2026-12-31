@@ -95,8 +95,11 @@ local function Choose(rows, steps)
     local cell = Cell(sell, 2589)
     cell.scripts.OnClick(cell)
     truthy("Post waits for the price", Button(sell, "Post").enabled == false)
-    FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
-    FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+    FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)      -- the offers alone are asked first...
+    if not (steps and steps[1]) then                         -- ...and an empty answer is checked by a search
+        FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+        FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+    end
 end
 Choose({ { itemKey = { itemID = 2589 }, minPrice = 11500, totalQuantity = 30 } }, { { unitPrice = 11500, quantity = 30 }, { unitPrice = 12000, quantity = 7 } })
 NoError("choosing an item")
@@ -127,7 +130,7 @@ eq("and stays in the fields", Money(sell):Value(), 900)
 FAKE.ahList = {}
 Cell(sell, 2589).scripts.OnClick(Cell(sell, 2589))
 Press(sell, "All items")
-FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 truthy("still on the list", Button(sell, "Post the list") ~= nil)
 
 -- Post sends what is on screen: price, quantity, duration
@@ -160,7 +163,8 @@ ns.CharState().owned = {}
 ns.RefreshPage()
 Press(sell, "Post the list")
 truthy("the queue is shown", HasText(sell, "Item 1 of 1"))
-FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+FAKE.commodityRows[2589] = { { unitPrice = 1100, quantity = 30 } }
+FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 Press(sell, "Skip")
 eq("the queue is over", ns.QueueCurrent(), nil)
 truthy("back to the list after the queue", Button(sell, "Post the list") ~= nil)
@@ -178,7 +182,7 @@ eq("the list starts with the cloth", ns.QueueCurrent(), 2589)
 eq("and has two items", select(3, ns.QueueCurrent()), 2)
 FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)      -- ends the reading left by the queue above
 FAKE.runAllTimers(0.2)
-FAKE.ahList = { { itemKey = { itemID = 2589 }, minPrice = 1100, totalQuantity = 30 } }
+FAKE.commodityRows[2589] = { { unitPrice = 1100, quantity = 30 } }; FAKE.ahList = { { itemKey = { itemID = 2589 }, minPrice = 1100, totalQuantity = 30 } }
 FAKE.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
 FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
 eq("all the units proposed", qty:GetText(), "36")
@@ -279,6 +283,64 @@ eq("option off: one posting, then the next item", ns.QueueCurrent(), 777)
 FAKE.runAllTimers(0.2)
 eq("an item that does not stack: alone", qty:GetText(), "1")
 Press(sell, "Stop")
+P.sellRepeat = true
+
+-- lots one after the other: nothing but the postings is sent to the auction house, and Post lights up once per posting
+ns.CharState().owned, ns.drafts, P.sellQty, P.sellPrice = {}, {}, 5, "under"
+ns.shop.searching, ns.shop.listing, FAKE.ready, FAKE.timers = nil, nil, nil, {}
+Bag(20)
+local function Requests()
+    local c = FAKE.calls
+    return #FAKE.sent + (c.SendSearchQuery or 0) + (c.QueryOwnedAuctions or 0) + (c.SearchForItemKeys or 0)
+end
+local before = Requests()
+Open(1100)
+eq("a commodity is read in one request", Requests() - before, 1)
+before = Requests()
+local button, changes, was = Button(sell, "Post"), 0, true
+local set = button.SetEnabled
+button.SetEnabled = function(b, on) if (on and true or false) ~= was then changes, was = changes + 1, on and true or false end; return set(b, on) end
+local function Ready(on) FAKE.ready = on; if on then FAKE.fire("AUCTION_HOUSE_THROTTLED_SYSTEM_READY"); FAKE.runAllTimers(0) end end
+for i = 1, 3 do
+    local sentNow = FAKE.calls.PostCommodity
+    Press(sell, "Post"); Ready(false)
+    ns.RefreshPage()
+    button.scripts.OnClick(button)
+    eq("a second click posts nothing", FAKE.calls.PostCommodity, sentNow + 1)
+    Bag(20 - 5 * i)
+    if i == 2 then Ready(true); eq("free, but not confirmed: no posting yet", button.enabled, false) end
+    FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 6100 + i)
+    if i ~= 2 then
+        eq("confirmed, but busy: no posting yet", button.enabled, false)
+        FAKE.runTimer(0.3)
+        Ready(true)
+    end
+    eq("ready at once for the next lot", button.enabled, true)
+end
+eq("off then on, once per posting", changes, 6)
+eq("nothing else was asked", Requests() - before, 0)
+eq("the new auctions are in my list", #ns.CharState().owned, 3)
+button.SetEnabled = set
+-- a price older than two minutes is read again before the next lot
+Bag(8)
+FAKE.now = FAKE.now + 121
+Press(sell, "Post"); Bag(3)
+FAKE.fire("AUCTION_HOUSE_AUCTION_CREATED", 6104)
+eq("an old price is read again", Requests() - before, 1)
+eq("and Post waits for it", Button(sell, "Post").enabled, false)
+FAKE.commodityRows[2589] = { { unitPrice = 900, quantity = 3 } }
+FAKE.fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2589)
+eq("the price follows", Money(sell):Value(), 899)
+eq("Post is ready again", Button(sell, "Post").enabled, true)
+-- My auctions asked several times while busy: one request
+FAKE.ready = false
+before = Requests()
+ns.RefreshOwned(); ns.RefreshOwned(); ns.RefreshOwned()
+Ready(true); FAKE.runTimer(0.5)
+eq("my auctions: one request", Requests() - before, 1)
+FAKE.ready = nil
+Press(sell, "All items")
+NoError("posting in a row")
 P.sellQty, P.sellHours, P.sellPrice, P.sellRepeat = 0, 8, "under", true
 FAKE.fire("OWNED_AUCTIONS_UPDATED")
 NoError("selling defaults")

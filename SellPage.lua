@@ -12,6 +12,8 @@ local reading                    -- itemID whose competing price is being read
 local offers                     -- { itemID, rows }: the current offers of the item chosen
 local filled                     -- itemID whose draft is in the fields
 local bagOffset = 0
+local turn = 0                   -- counts the readings: the answer to an older one is dropped
+local PRICE_AGE = 120           -- seconds a price serves for the lots posted one after the other
 
 local function Refresh() ns.RefreshPage() end
 local function Say(text, kind) ns.Say("sell", text, kind) end
@@ -60,7 +62,8 @@ end
 
 -- ------------------------------------------------------------ actions
 
--- Chooses an item: its competing price is read at once, then its current offers.
+-- Chooses an item: its current offers are read at once, and Post waits for them. One request for a commodity, whose
+-- offers are found by its id alone (as Auctionator does); two for the rest, whose variant is found by a search first.
 local function Select(itemID)
     selected, filled, offers = itemID, nil, nil
     if ui.price then ui.price:Drop() end
@@ -68,37 +71,51 @@ local function Select(itemID)
     local _, byID = SellItems()
     local row = byID[itemID]
     if not row then return Refresh() end
-    reading = itemID
-    ns.WhenFree(function() ns.SearchFor(row.name, function(ok, msg)
-        if reading == itemID then reading = nil end
-        if itemID ~= selected then return end      -- the player chose another item meanwhile
-        local best = ok and CheapestResult(itemID)
+    reading, turn = itemID, turn + 1
+    local mine = turn
+    local function Wanted() return turn == mine and selected == itemID end
+    -- the answer is there: the price follows the market unless the player typed one; my own lowest auction is matched
+    local function Done(rows, price, own, text, kind)
+        if turn == mine then reading = nil end
+        if not Wanted() then return Refresh() end            -- the player chose another item meanwhile
+        offers = { itemID = itemID, rows = rows, at = time() }
         local d = ns.GetDraft(row)
-        if best then
-            -- the price follows the market unless the player typed one; my own lowest auction is matched
-            if not d.typed then d.market = { price = best.price, own = best.own } end
-            if best.own then Say("Your own auction is the lowest: same price proposed.", "good")
+        if price then
+            if not d.typed then d.market = { price = price, own = own } end
+            if own then text, kind = "Your own auction is the lowest: same price proposed.", "good"
             elseif not d.typed then
-                Say(ns.P().sellPrice == "match" and "Price set to the lowest offer." or "Price set one copper under the lowest offer.")
+                text = ns.P().sellPrice == "match" and "Price set to the lowest offer." or "Price set one copper under the lowest offer."
             end
-            ns.ListingsFor(best.key, function(done, rows)
-                if itemID ~= selected then return end
-                offers = { itemID = itemID, rows = done and rows or {} }
-                -- the offers read one by one are more exact than the price of the search
-                local first = offers.rows[1]
-                if first and not d.typed then
-                    d.market = { price = first.price, own = first.mine }
-                    filled = nil
-                end
-                Refresh()
-            end, best.commodity)
-        else
-            offers = { itemID = itemID, rows = {} }
-            Say(ok and "Nobody sells this item right now: set the price yourself." or tostring(msg), not ok and "bad" or nil)
         end
+        if text then Say(text, kind) end
         filled = nil
         Refresh()
-    end, true) end, function() return selected == itemID end)
+    end
+    local function Search()
+        ns.SearchFor(row.name, function(ok, msg)
+            if not Wanted() then return Done() end
+            local best = ok and CheapestResult(itemID)
+            if not best then
+                return Done({}, nil, nil, ok and "Nobody sells this item right now: set the price yourself." or tostring(msg), not ok and "bad" or nil)
+            end
+            ns.ListingsFor(best.key, function(done, rows)
+                -- the offers read one by one are more exact than the price of the search
+                local first = done and rows[1]
+                Done(done and rows or {}, first and first.price or best.price, first and first.mine or not first and best.own)
+            end, best.commodity)
+        end, true)
+    end
+    ns.WhenFree(function()
+        local key = { itemID = itemID, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }
+        -- the game often ignores the request for an item it has not loaded yet: the search is the safe way then
+        if not row.commodity or not ns.API.KeyInfo(key) then return Search() end
+        ns.ListingsFor(key, function(done, rows)
+            if not Wanted() then return Done() end
+            local first = done and rows[1]
+            if first then return Done(rows, first.price, first.mine) end
+            Search()                    -- an empty answer is sometimes wrong: the search tells
+        end, true)
+    end, Wanted)
     Refresh()
 end
 
@@ -121,6 +138,8 @@ local function StartList()
     for _, r in ipairs((SellItems())) do
         if StateOf(r.itemID, listed) == "todo" then ids[#ids + 1] = r.itemID end
     end
+    -- asking what an item is loads it: its offers can then be read in one request when its turn comes
+    for _, id in ipairs(ids) do ns.API.KeyInfo({ itemID = id, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) end
     local ok, why = ns.QueueStart(ids)
     if not ok then Say(why, "bad"); return Refresh() end
     FollowQueue()
@@ -143,6 +162,8 @@ local function Post()
         if ok and left > 0 and (shown or ns.QueueCurrent() == itemID) then
             ns.drafts[itemID] = d               -- same price and duration for the next lot
             msg = ("%s %d left: Post again for the next ones."):format(msg, left)
+            -- a long series: the price is read again from time to time, a posting never leaves at an old one
+            if shown and not d.typed and offers and time() - offers.at > PRICE_AGE then Select(itemID) end
         elseif ok and ns.QueueCurrent() == itemID then
             ns.QueueAdvance()
             if shown then FollowQueue() end

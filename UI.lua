@@ -80,12 +80,25 @@ end
 
 -- True when the game takes a posting, a cancel or a purchase right now. Those calls must leave from the
 -- click itself, so their buttons wait for it instead of sending the call later.
-local checking = false
+local checking, polling = false, false       -- a button waits; the timer runs
+function ns.ReadyAgain()
+    if not checking then return end
+    checking = false
+    ns.RefreshPage()
+end
+local function Poll()
+    polling = false
+    if not checking then return end
+    if not ns.API.Throttled() then return ns.ReadyAgain() end
+    polling = true
+    C_Timer.After(0.3, Poll)
+end
 function ns.Ready()
     if not ns.API.Throttled() then return true end
-    if not checking then
-        checking = true
-        C_Timer.After(0.3, function() checking = false; ns.RefreshPage() end)
+    checking = true
+    if not polling then
+        polling = true
+        C_Timer.After(0.3, Poll)
     end
     return false
 end

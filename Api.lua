@@ -90,17 +90,47 @@ end
 -- For searches only: a protected action would be blocked here (see Protected).
 -- Waits while the game is busy, then calls again(), which runs the search. After about 10 s it reports
 -- done(false, message) instead. Used instead of refusing at once, which left the player to retry by hand.
+local pending = {}
 function API.Defer(again, done)
-    local tries = 0
-    local function step()
-        tries = tries + 1
+    local tries, over = 0, false
+    local function try()
         -- a price check on its way answers with the same event as a search: it is waited for
-        if not API.Throttled() and not ns.CheckBusy() then return again() end
-        if tries >= 20 then return done(false, "The auction house stayed busy for 10 seconds. Try again.") end
+        if over or API.Throttled() or ns.CheckBusy() then return over end
+        over = true
+        again()
+        return true
+    end
+    local function step()
+        if try() then return end
+        tries = tries + 1
+        if tries >= 20 then
+            over = true
+            return done(false, "The auction house stayed busy for 10 seconds. Try again.")
+        end
+        pending[#pending + 1] = try
         C_Timer.After(0.5, step)
     end
     step()
 end
+
+-- The game says when it takes requests again (Auctionator listens to the same event): what waits leaves at once, and the
+-- buttons light up again. The timers of Defer and ns.Ready are only there in case the event does not come.
+local flushing = false
+local function Flush()
+    flushing = false
+    if API.Throttled() then return end
+    local list = pending
+    pending = {}
+    for _, try in ipairs(list) do try() end
+    ns.ReadyAgain()
+end
+local ready = CreateFrame("Frame")
+pcall(ready.RegisterEvent, ready, "AUCTION_HOUSE_THROTTLED_SYSTEM_READY")
+ready:SetScript("OnEvent", function()
+    if flushing then return end
+    flushing = true
+    C_Timer.After(0, Flush)
+end)
 
 -- ------------------------------------------------------------ bags
 

@@ -32,7 +32,7 @@ for name in LIBS + SOURCES:
 
 lua.ns = ns
 try:
-    rt.execute(open(os.path.join(HERE, "test_layout.lua"), encoding="utf-8").read())
+    rt.eval("function(s) assert(xpcall(assert(loadstring(s, \"@test_layout.lua\")), function(e) return tostring(e) .. \" at line \" .. tostring(debug.traceback():match(\"test_layout.lua:(%d+): in main\")) end)) end")(open(os.path.join(HERE, "test_layout.lua"), encoding="utf-8").read())
     print("test_layout.lua: all checks passed")
 except Exception as exc:
     print("test_layout.lua: FAILED")
