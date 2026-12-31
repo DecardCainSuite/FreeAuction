@@ -26,63 +26,65 @@
 
 # FreeAuction
 
-The auction house of WoW Forever in one clear window: shopping lists, guided posting, an undercut check and your sales history. It opens as a **tab in the game's own auction house**.
+A tab in the auction house for buying from lists, posting your bags quickly and seeing who undercut you.
 
-## Buy
+![Search results of a shopping list](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/buy.webp)
 
-- **Shopping lists**: keep the items you buy often and search a whole list in one click. Say how many you want of each: the quantity is filled in when you open the item. Recent searches are kept too.
-- **List from Wowhead**: copy the reagents of a craft on its Wowhead page, paste them in the game, check the result, and the shopping list is made with every item and its quantity.
-- **Search filters**: category, rarity, level, item level, price range and exact name. A search saved in a list keeps its filters.
-- Every result shows the quantity available, the lowest price and the gap to your last scan.
-- Open an item to see its current offers, set the quantity and check the total before you buy.
-- For commodities, the final price of the game is shown and you confirm it before anything is bought. For equipment the price is read again first, and the purchase is refused if it changed.
+### Buying
 
-## Sell
+Keep lists of what you buy often, with how many you need. One click searches the whole list. Open an item and the quantity is already filled in.
 
-- Your bags by category, with what is ready to post, already listed or ignored.
-- Choose an item to see its current offers, the deposit and what you will receive.
-- The price is set **one copper under the lowest offer**, and matches it when that offer is yours. You can always type your own.
-- **Selling defaults**: set your usual quantity per auction (Max, 5, 10 or your own number), duration and price once in Options. Every item opens with them, and you can still change them before you post.
-- **Post the list** goes through your items one by one: click **Post** or **Skip**.
+![Buying Dream Dust](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/item.webp)
 
-## My auctions
+### Lists from Wowhead
 
-- Your running auctions against the current lowest price, read when you open the page and when you press Refresh. Each row says when its price was read, and only a price read during this visit counts as an undercut.
-- Show only the undercut ones, and cancel an auction from the same page.
+Copy the reagents on the page of a craft, paste them in the game, and you have your list.
 
-## Sales
+![Pasting reagents from Wowhead](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/wowhead.webp)
 
-- What you sold and bought, for each character, over the last 7, 14 or 30 days.
-- Sales made while you were away are read from your auction mail when you open the mailbox.
-- Totals, a chart per day and the list of operations.
+### Selling
 
-## Scan and tooltips
+Pick something from your bags. The price is set one copper under the lowest offer, and you can change it. Click **Post**, and the next lot is ready.
 
-- Press **Scan now** with the auction house open. Nothing scans on its own.
-- Item tooltips then show the lowest known price and its age. Every search you make also updates the prices it reads, without a new scan. A tooltip never sends a request to the auction house.
-- The Scan page also shows what your bags are worth at the known prices.
+![Posting Wool Cloth in lots of 5](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/sell.webp)
 
-## Low-price warning
+### My auctions
 
-- Posting below a share of the lowest known price prints a warning, with an optional sound. The default is 80 %, and you can set it in Options.
-- It is only a warning: the posting is never blocked or changed.
+Your auctions next to the lowest price right now. Filter the undercut ones and cancel them from there.
 
-## Commands
+![All auctions, then only the undercut ones](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/undercut.gif)
 
-- `/fah` opens the window
-- `/fah buy`, `/fah sell`, `/fah mine`, `/fah sales` open a page
-- `/fah options` opens the settings
-- `/fah scan` starts a scan
-- `/fah diag` prints a diagnostic to join to a bug report
+### Sales
 
-## Free Hub
+What you sold and bought on each character. Sales made while you were offline are added when you open your mailbox.
 
-FreeAuction works on its own. With **Free Hub** installed, its options, profiles and sales chart open inside the hub next to the other Free addons, and a single minimap button replaces theirs.
+![Sales over 14 days](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/sales.webp)
 
-## Notes
+Nothing is bought, posted or cancelled without a click from you. The addon only scans when you press **Scan now**; after that, item tooltips show the last known price.
 
-- Built for WoW Forever.
-- The addon never buys, posts or cancels by itself: each action starts with your click.
-- A scan reads the auction house page by page and waits for the game's throttle. A scan the game interrupts keeps the prices it already read.
-- Prices and sales are saved on your computer only.
-- Bug reports and ideas are welcome in the comments.
+`/fah` opens the options and your sales from anywhere.
+
+## What's new
+
+**0.5.0**
+
+- Choose once how you sell: quantity, duration and price. Every item opens with those settings
+- Sell in lots of 5, 10, 20 or any number, one click per auction
+- No more waiting between two posts
+
+**0.4.0**
+
+- Shopping lists from a Wowhead page
+
+---
+
+Found a bug, or something missing? Tell me in the comments or on [GitHub](https://github.com/DecardCainSuite/FreeAuction/issues).
+
+Most windows on this page are drawn from the addon's own code, with sample data.
+
+
+## Support my work
+
+I make these addons on my own and they are free. If they are useful to you and you want to help, thank you!
+
+[![Ko-fi](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/kofi.png)](https://ko-fi.com/decardcain)[![PayPal](https://raw.githubusercontent.com/DecardCainSuite/FreeHub/main/curseforge/page/paypal.png)](https://paypal.me/flocautank)
