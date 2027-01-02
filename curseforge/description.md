@@ -60,11 +60,21 @@ What you sold and bought on each character. Sales made while you were offline ar
 
 ![Sales over 14 days](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/sales.webp)
 
+### One icon per addon
+
+Several auction addons mean a long row of tabs that runs out of the window. Each addon now gets one icon, and its tabs open when you click it. This works with Auctionator, TradeSkillMaster and every addon that uses the same tab library. You can turn it off in the options.
+
+![One icon per addon under the auction house](https://raw.githubusercontent.com/DecardCainSuite/FreeAuction/main/curseforge/page/tabs.webp)
+
 Nothing is bought, posted or cancelled without a click from you. The addon only scans when you press **Scan now**; after that, item tooltips show the last known price.
 
 `/fah` opens the options and your sales from anywhere.
 
 ## What's new
+
+**0.6.0**
+
+- One icon per addon under the auction house, instead of a row of tabs that leaves the window
 
 **0.5.0**
 

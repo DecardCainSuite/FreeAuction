@@ -65,6 +65,11 @@ The auction house of WoW Forever in one clear window: shopping lists, guided pos
 - Item tooltips then show the lowest known price and its age. Every search you make also updates the prices it reads, without a new scan. A tooltip never sends a request to the auction house.
 - The Scan page also shows what your bags are worth at the known prices.
 
+## Auction house tabs
+
+- The tabs that addons add under the auction house become one icon per addon. Click an icon to open its tabs.
+- It works with every addon that uses LibAHTab, such as Auctionator and TradeSkillMaster. You can turn it off in Options.
+
 ## Low-price warning
 
 - Posting below a share of the lowest known price prints a warning, with an optional sound. The default is 80 %, and you can set it in Options.
