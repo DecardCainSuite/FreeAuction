@@ -162,6 +162,9 @@ local function BuildHub()
     c:Switch("Warning active", function() return P().guard end, function(v) P().guard = v; kit:Refresh() end)
     c:Switch("Sound with the warning", function() return P().sound end, function(v) P().sound = v; kit:Refresh() end)
     c:Switch("Warn when the deposit is above the net proceeds", function() return P().depWarn end, function(v) P().depWarn = v; kit:Refresh() end)
+    c:Section("Auction house tabs")
+    c:Hint("The tabs that addons add under the auction house become one icon per addon. Click an icon to open its tabs.", true)
+    c:Switch("One icon per addon", Get("groupTabs"), Set("groupTabs"))
     c:Section("Tooltips")
     c:Hint("The last price read, by a scan or by a search, appears at the end of an item tooltip with its age. Nothing is sent to the auction house for it.", true)
 
@@ -177,7 +180,7 @@ local function BuildHub()
 end
 
 -- Any change draws again what is on screen: a page of the auction house, or the Free Hub window.
-ns.OnChanged = function() ns.RefreshPage(); hubKit:Refresh() end
+ns.OnChanged = function() ns.RefreshPage(); hubKit:Refresh(); if ns.TabBarUpdate then ns.TabBarUpdate() end end
 ns.OnProfileChanged = ns.OnChanged
 
 hubKit:RegisterHub("FreeAuction", BuildHub, function(show)

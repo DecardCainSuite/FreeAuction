@@ -381,3 +381,9 @@ function FAKEUI.InPanel(f, panel)
     local r, p = Rect(f), Rect(panel)
     return r.l >= p.l - 0.5 and r.r <= p.r + 0.5 and r.b >= p.b - 0.5 and r.t <= p.t + 0.5
 end
+
+-- the addon list of the game (test_tabbar.lua gives it its addons)
+C_AddOns = C_AddOns or {
+    GetNumAddOns = function() return 0 end, GetAddOnInfo = function() end,
+    IsAddOnLoaded = function() return false end, GetAddOnMetadata = function() end,
+}

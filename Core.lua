@@ -26,7 +26,8 @@ end
 -- The selling defaults: sellQty, the units of one auction (0: all of them); sellHours; sellPrice, "under" (one copper
 -- under the lowest offer) or "match"; sellRepeat, the item stays on screen until its last lot is posted.
 local PROFILE_DEFAULTS = { threshold = 80, sound = true, guard = false, depWarn = true,
-                           sellQty = 0, sellHours = 8, sellPrice = "under", sellRepeat = true }
+                           sellQty = 0, sellHours = 8, sellPrice = "under", sellRepeat = true,
+                           groupTabs = true }
 
 local function PrepareProfile(p)
     for k, v in pairs(PROFILE_DEFAULTS) do

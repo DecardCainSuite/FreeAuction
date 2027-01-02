@@ -17,7 +17,7 @@ LIBS = ["Libs/LibStub/LibStub.lua", "Libs/LibFreeMedia-1.0/LibFreeMedia-1.0.lua"
 # the addon files, in the order of FreeAuction.toc (the ones with an interface)
 SOURCES = ["Logic.lua", "Core.lua", "Api.lua", "Prices.lua", "Scan.lua", "Sales.lua", "Guard.lua", "Sell.lua",
            "Shopping.lua", "Undercut.lua", "Tooltip.lua", "AHView.lua", "UI.lua", "BuyFilters.lua", "BuyImport.lua", "BuyPage.lua",
-           "SellPage.lua", "MinePage.lua", "SalesPage.lua", "ScanPage.lua", "AHTab.lua"]
+           "SellPage.lua", "MinePage.lua", "SalesPage.lua", "ScanPage.lua", "AHTab.lua", "TabBar.lua"]
 
 rt = LuaRuntime(unpack_returned_tuples=True)
 lua = rt.globals()
@@ -33,6 +33,8 @@ for name in LIBS + SOURCES:
 lua.ns = ns
 try:
     rt.eval("function(s) assert(xpcall(assert(loadstring(s, \"@test_layout.lua\")), function(e) return tostring(e) .. \" at line \" .. tostring(debug.traceback():match(\"test_layout.lua:(%d+): in main\")) end)) end")(open(os.path.join(HERE, "test_layout.lua"), encoding="utf-8").read())
+    rt.execute(open(os.path.join(HERE, "test_tabbar.lua"), encoding="utf-8").read())
+    print("test_tabbar.lua: all checks passed")
     print("test_layout.lua: all checks passed")
 except Exception as exc:
     print("test_layout.lua: FAILED")

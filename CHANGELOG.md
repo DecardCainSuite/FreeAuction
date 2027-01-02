@@ -1,3 +1,7 @@
+## FreeAuction 0.6.0
+
+- **One icon per addon**: the tabs that addons add under the auction house (Auctionator, TradeSkillMaster and others) no longer leave the window. Each addon has one icon, and its tabs open when you click it. It works with every addon that uses the shared library LibAHTab. You can turn it off in the options.
+
 ## FreeAuction 0.5.1
 
 - **New icon**: the whole Free suite has new icons, one object per addon in the same colours, easier to tell apart in the AddOns list and in Free Hub.
